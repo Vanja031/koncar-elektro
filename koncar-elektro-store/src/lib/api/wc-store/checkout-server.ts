@@ -11,7 +11,7 @@ import {
   WcRestError,
 } from '@/lib/api/wc-rest/orders';
 import { calculateShipping } from '@/lib/shipping';
-import { CouponError, priceCheckout, recordCouponRedemption } from '@/lib/api/wc-rest/coupons';
+import { CouponError, priceCheckout } from '@/lib/api/wc-rest/coupons';
 
 export type CheckoutLineInput = {
   productId: number;
@@ -154,10 +154,6 @@ export async function placeWcStoreOrder(input: PlaceOrderInput): Promise<PlaceOr
       status: finalStatus,
       ...(pricing.note ? { note: pricing.note } : {}),
     });
-
-    if (pricing.redemption) {
-      await recordCouponRedemption(pricing.redemption);
-    }
 
     const shipped = Number(order.shipping_total);
     if (Number.isFinite(shipped) && Math.abs(shipped - expectedShipping.cost) > 0.009) {

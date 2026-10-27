@@ -1,6 +1,10 @@
 /**
  * Server-only coupon check. Reads WooCommerce coupons and product prices.
- * Does not create orders. A successful checkout records one use afterwards.
+ * Does not create orders.
+ *
+ * Per-email limits are enforced from past orders (`_koncar_coupon_code` meta)
+ * and from the coupon `used_by` list. WooCommerce REST cannot write usage_count
+ * / used_by (read-only); the mu-plugin records those when an order is paid.
  */
 import { wcV3Fetch, WcRestError } from '@/lib/api/wc-rest/client';
 import {
@@ -49,18 +53,17 @@ type WcProductForCoupon = {
   attributes?: Array<{ name?: string; slug?: string; options?: string[] }>;
 };
 
+type WcOrderForCouponUse = {
+  billing?: { email?: string };
+  meta_data?: Array<{ key?: string; value?: unknown }>;
+};
+
 export type CouponKind = 'brand-split' | 'percent';
 
 export type ResolvedCoupon = {
   quote: CouponQuote;
   kind: CouponKind;
   flatRate: number | null;
-  redemption?: {
-    id: number;
-    usageCount: number;
-    usedBy: string[];
-    email: string;
-  };
 };
 
 export type PricedCheckoutItem = {
@@ -75,7 +78,6 @@ export type PricedCheckout = {
   items: PricedCheckoutItem[];
   meta: Array<{ key: string; value: string }>;
   note?: string;
-  redemption?: ResolvedCoupon['redemption'];
 };
 
 function fold(value: string): string {
@@ -148,13 +150,39 @@ async function fetchProducts(ids: number[]): Promise<Map<number, WcProductForCou
   return map;
 }
 
-function assertCouponUsable(coupon: WcCoupon, subtotal: number, email?: string) {
+/**
+ * Targeted lookup for one billing email — not a scan of every shop order.
+ * Used only when the coupon `used_by` list is not enough yet (headless gap).
+ */
+async function emailAlreadyUsedCoupon(code: string, email: string): Promise<boolean> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedCode = code.trim().toLowerCase();
+  if (!normalizedEmail || !normalizedCode) return false;
+
+  try {
+    const orders = await wcV3Fetch<WcOrderForCouponUse[]>(
+      `orders?search=${encodeURIComponent(normalizedEmail)}&status=processing,on-hold,completed&per_page=10`,
+    );
+    return orders.some((order) => {
+      if ((order.billing?.email ?? '').trim().toLowerCase() !== normalizedEmail) return false;
+      const metaCode = order.meta_data?.find((meta) => meta.key === '_koncar_coupon_code')?.value;
+      return String(metaCode ?? '')
+        .trim()
+        .toLowerCase() === normalizedCode;
+    });
+  } catch (error) {
+    console.error('[coupon] failed to check prior uses', error);
+    return false;
+  }
+}
+
+async function assertCouponUsable(coupon: WcCoupon, subtotal: number, email?: string) {
   const expiresAt = Date.parse(coupon.date_expires_gmt || coupon.date_expires || '');
   if (Number.isFinite(expiresAt) && Date.now() > expiresAt) {
     throw new CouponError('Kod je istekao.');
   }
   if (coupon.usage_limit != null && coupon.usage_limit > 0 && coupon.usage_count >= coupon.usage_limit) {
-    throw new CouponError('Kod je iskorišćen.');
+    throw new CouponError('Kod je već iskorišćen.');
   }
   const minimum = Number(coupon.minimum_amount);
   if (Number.isFinite(minimum) && minimum > 0 && subtotal + 0.001 < minimum) {
@@ -171,9 +199,16 @@ function assertCouponUsable(coupon: WcCoupon, subtotal: number, email?: string) 
     }
   }
   if (email && coupon.usage_limit_per_user != null && coupon.usage_limit_per_user > 0) {
-    const uses = (coupon.used_by ?? []).filter((value) => value.toLowerCase() === email.toLowerCase()).length;
-    if (uses >= coupon.usage_limit_per_user) {
-      throw new CouponError('Kod je već iskorišćen za ovu email adresu.');
+    const normalizedEmail = email.trim().toLowerCase();
+    const fromCoupon = (coupon.used_by ?? []).filter(
+      (value) => String(value).trim().toLowerCase() === normalizedEmail,
+    ).length;
+    if (fromCoupon >= coupon.usage_limit_per_user) {
+      throw new CouponError('Kod je već iskorišćen.');
+    }
+    // Extra round-trip only when used_by does not yet list this email.
+    if (await emailAlreadyUsedCoupon(coupon.code, normalizedEmail)) {
+      throw new CouponError('Kod je već iskorišćen.');
     }
   }
 }
@@ -226,17 +261,13 @@ export async function resolveCoupon(
   const lines = linesFromProducts(items, products);
   const catalogSubtotal = roundMoney(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
 
-  if (coupon) assertCouponUsable(coupon, catalogSubtotal, email);
+  if (coupon) await assertCouponUsable(coupon, catalogSubtotal, email);
 
   if (isBrandSplitCoupon(code)) {
-    const quote = quoteCoupon(code, lines);
     return {
-      quote,
+      quote: quoteCoupon(code, lines),
       kind: 'brand-split',
       flatRate: null,
-      redemption: coupon && email
-        ? { id: coupon.id, usageCount: coupon.usage_count ?? 0, usedBy: coupon.used_by ?? [], email }
-        : undefined,
     };
   }
 
@@ -262,9 +293,6 @@ export async function resolveCoupon(
     quote: quoteCoupon(code, lines, rateByProductId ? { flatRate, rateByProductId } : { flatRate }),
     kind: 'percent',
     flatRate,
-    redemption: email
-      ? { id: coupon.id, usageCount: coupon.usage_count ?? 0, usedBy: coupon.used_by ?? [], email }
-      : undefined,
   };
 }
 
@@ -299,23 +327,5 @@ export async function priceCheckout(input: {
       { key: '_koncar_coupon_discount', value: quote.discount.toFixed(2) },
     ],
     note: `Primenjen kod ${quote.code}. Popust ${quote.discount.toFixed(2)} RSD.`,
-    redemption: resolved.redemption,
   };
-}
-
-export async function recordCouponRedemption(
-  redemption: NonNullable<ResolvedCoupon['redemption']>,
-): Promise<void> {
-  const email = redemption.email.trim();
-  try {
-    await wcV3Fetch(`coupons/${redemption.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        usage_count: redemption.usageCount + 1,
-        ...(email ? { used_by: [...redemption.usedBy, email] } : {}),
-      }),
-    });
-  } catch (error) {
-    console.error('[coupon] failed to record use', error);
-  }
 }

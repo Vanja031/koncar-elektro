@@ -7,7 +7,7 @@ import {
   updateWcOrder,
   WcRestError,
 } from '@/lib/api/wc-rest/orders';
-import { CouponError, priceCheckout, recordCouponRedemption } from '@/lib/api/wc-rest/coupons';
+import { CouponError, priceCheckout } from '@/lib/api/wc-rest/coupons';
 import { createOrderEntry, createPaymentSession, RaiAcceptError } from '@/lib/payments/raiaccept';
 import type { CreateOrderEntryInput } from '@/lib/payments/raiaccept';
 import { SITE_URL } from '@/lib/seo/site';
@@ -221,10 +221,6 @@ export async function POST(request: Request) {
         .filter(Boolean)
         .join('\n'),
     });
-    if (pricing.redemption) {
-      await recordCouponRedemption(pricing.redemption);
-    }
-
     return NextResponse.json({
       mode: 'live',
       wcOrderId,
