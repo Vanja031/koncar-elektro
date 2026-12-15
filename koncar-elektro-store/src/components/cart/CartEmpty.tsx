@@ -1,8 +1,9 @@
 import { Link } from '@/lib/router-compat';
 import { ShoppingCart } from 'lucide-react';
-import { getProductListingUrl } from '@/lib/catalogUrls';
+import { ROUTES } from '@/lib/catalogUrls';
 
-const browseUrl = getProductListingUrl('alati', 'elektricni-alat', 'busilice-i-odvijaci');
+// "Nastavite kupovinu" → full catalog (the old target was a mock category that does not exist in WC; SEO T-01b).
+const browseUrl = ROUTES.shop;
 
 export const CartEmpty = () => (
   <div className="cart-empty">

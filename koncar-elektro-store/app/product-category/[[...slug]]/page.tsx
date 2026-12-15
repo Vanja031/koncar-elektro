@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { getStoreCategoryBySlugServer } from '@/lib/api/wc-store/server';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { resolveCategoryPathServer, type CategoryPathResolution } from '@/lib/api/wc-store/server';
 import { fetchListingForRoute } from '@/lib/isr/listing';
 import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
 import { metadataForCategory, metadataForStaticPath } from '@/lib/seo/metadata';
@@ -14,22 +15,42 @@ export const revalidate = REVALIDATE_CATEGORY;
 // on-demand render + ISR cache (default dynamicParams) is sufficient.
 export const dynamicParams = true;
 
+const categoryPath = (segments: string[]) => `/product-category/${segments.join('/')}/`;
+
+/**
+ * Check the URL against the live WC category tree (SEO T-01/T-02).
+ * Returns null when the API is unreachable: the page then renders as before
+ * (client fallback) instead of caching a 404 for a category that exists.
+ */
+async function resolvePath(segments: string[]): Promise<CategoryPathResolution | null> {
+  try {
+    return await resolveCategoryPathServer(segments);
+  } catch {
+    return null;
+  }
+}
+
+/** 404 for unknown categories, 308 to the canonical path for moved ones. */
+function enforceCanonical(resolution: CategoryPathResolution | null) {
+  if (resolution?.status === 'missing') notFound();
+  if (resolution?.status === 'moved') permanentRedirect(categoryPath(resolution.canonicalSegments));
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slugParts = params.slug ?? [];
   if (slugParts.length === 0) {
     return metadataForStaticPath('/proizvodi/');
   }
 
-  const pathname = `/product-category/${slugParts.join('/')}/`;
-  const deepestSlug = slugParts[slugParts.length - 1];
+  const resolution = await resolvePath(slugParts);
+  enforceCanonical(resolution);
 
-  try {
-    const category = await getStoreCategoryBySlugServer(deepestSlug);
-    const image = category?.image?.src ?? undefined;
-    return metadataForCategory(pathname, category?.name ?? deepestSlug, image);
-  } catch {
-    return metadataForCategory(pathname, deepestSlug);
-  }
+  const category = resolution?.status === 'ok' ? resolution.chain.at(-1) : undefined;
+  return metadataForCategory(
+    categoryPath(slugParts),
+    category?.name ?? slugParts[slugParts.length - 1],
+    category?.image?.src ?? undefined,
+  );
 }
 
 function humanizeSlug(slug: string): string {
@@ -41,27 +62,27 @@ function humanizeSlug(slug: string): string {
 
 export default async function ProductCategoryPage({ params }: Props) {
   const slugParts = params.slug ?? [];
+  const resolution = slugParts.length > 0 ? await resolvePath(slugParts) : null;
+  enforceCanonical(resolution);
+
   const parsed = parseProductCategoryPath(slugParts);
   const initialListing = parsed ? await fetchListingForRoute(parsed) : undefined;
 
   let breadcrumbJsonLd: ReturnType<typeof buildBreadcrumbJsonLd> | null = null;
   if (slugParts.length > 0) {
-    const deepestSlug = slugParts[slugParts.length - 1];
-    let deepestName = humanizeSlug(deepestSlug);
-    try {
-      const category = await getStoreCategoryBySlugServer(deepestSlug);
-      if (category?.name) deepestName = category.name;
-    } catch {
-      // fall back to humanized slug
-    }
+    // Real category names from the WC tree; humanized slugs only if the API was down.
+    const names =
+      resolution?.status === 'ok'
+        ? resolution.chain.map((c) => c.name)
+        : slugParts.map(humanizeSlug);
 
     const items = [
       { label: 'Početna', href: '/' },
-      ...slugParts.slice(0, -1).map((part, i) => ({
-        label: humanizeSlug(part),
-        href: `/product-category/${slugParts.slice(0, i + 1).join('/')}`,
+      ...slugParts.slice(0, -1).map((_, i) => ({
+        label: names[i],
+        href: categoryPath(slugParts.slice(0, i + 1)),
       })),
-      { label: deepestName },
+      { label: names[names.length - 1] },
     ];
     breadcrumbJsonLd = buildBreadcrumbJsonLd(items);
   }

@@ -3,10 +3,11 @@ import { Lock, Truck } from 'lucide-react';
 import { formatPrice } from '@/data/homepage';
 import { useCart } from '@/context/CartContext';
 import { PaymentCardIcons } from '@/components/payment/PaymentCardIcons';
-import { getProductListingUrl, ROUTES } from '@/lib/catalogUrls';
+import { ROUTES } from '@/lib/catalogUrls';
 import { CartCouponDiscountRow } from '@/components/checkout/CouponCodeField';
 
-const browseUrl = getProductListingUrl('alati', 'elektricni-alat', 'busilice-i-odvijaci');
+// "Nastavite kupovinu" → full catalog (the old target was a mock category that does not exist in WC; SEO T-01b).
+const browseUrl = ROUTES.shop;
 
 export const CartSummary = () => {
   const { subtotal, subtotalRegular, savings, couponDiscount, shipping, total, itemCount, removeCoupon } = useCart();

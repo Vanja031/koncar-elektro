@@ -19,7 +19,7 @@ import { useSubcategoryProductImages } from '@/hooks/api/useSubcategoryProductIm
 import { useLiveApi } from '@/lib/api/config';
 import {
   getProductCategoryUrl,
-  getProductListingUrl,
+  ROUTES,
   getTopCategoryUrl,
 } from '@/lib/catalogUrls';
 import { resolveCategoryHeroDescription } from '@/lib/categoryHeroDescription';
@@ -93,7 +93,7 @@ const CategoryPage = ({ programSlug }: Props) => {
 
   const listingHref =
     slug === 'alati'
-      ? getProductListingUrl('alati', 'elektricni-alat', 'busilice-i-odvijaci')
+      ? ROUTES.bestsellers // was a mock listing missing in WC (SEO T-01b)
       : getProductCategoryUrl(slug, subcategories[0]?.slug ?? '');
 
   const bestSellers = useLiveApi ? (liveBestSellers.data?.products ?? []) : staticData.bestSellers;

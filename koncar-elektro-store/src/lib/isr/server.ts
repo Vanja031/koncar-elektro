@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { leafCategorySlug, mapStoreProductToCatalog } from '@/lib/api/mappers/product';
 import { mapStoreProductToDetail } from '@/lib/api/mappers/productDetail';
 import {
@@ -13,15 +14,18 @@ import { getProductReviews } from '@/lib/api/wc-rest/reviews';
 export type ProductPageData = {
   product: ProductDetail | null;
   related: CatalogProduct[];
+  /** True only when WooCommerce answered and has no product with this slug (not on API errors). */
+  missing?: boolean;
 };
 
 /** Server fetch for ISR product pages (read-only, live WC API). */
-export async function fetchProductPageData(slug: string): Promise<ProductPageData> {
-  if (!slug) return { product: null, related: [] };
+/** Deduped per request: generateMetadata and the page both call it. */
+export const fetchProductPageData = cache(async (slug: string): Promise<ProductPageData> => {
+  if (!slug) return { product: null, related: [], missing: true };
 
   try {
     const raw = await getStoreProductBySlugServer(slug);
-    if (!raw) return { product: null, related: [] };
+    if (!raw) return { product: null, related: [], missing: true };
 
     const product = mapStoreProductToDetail(raw);
     try {
@@ -52,7 +56,7 @@ export async function fetchProductPageData(slug: string): Promise<ProductPageDat
   } catch {
     return { product: null, related: [] };
   }
-}
+});
 
 export type ListingPageData = {
   products: CatalogProduct[];

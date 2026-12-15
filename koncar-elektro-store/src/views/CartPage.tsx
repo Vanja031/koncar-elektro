@@ -7,9 +7,10 @@ import { CartLineItem } from '@/components/cart/CartLineItem';
 import { CartSummary } from '@/components/cart/CartSummary';
 import { CartEmpty } from '@/components/cart/CartEmpty';
 import { useCart } from '@/context/CartContext';
-import { getProductListingUrl } from '@/lib/catalogUrls';
+import { ROUTES } from '@/lib/catalogUrls';
 
-const browseUrl = getProductListingUrl('alati', 'elektricni-alat', 'busilice-i-odvijaci');
+// "Nastavite kupovinu" → full catalog (the old target was a mock category that does not exist in WC; SEO T-01b).
+const browseUrl = ROUTES.shop;
 
 const CartPage = () => {
   const { lines, itemCount, setQuantity, removeItem } = useCart();

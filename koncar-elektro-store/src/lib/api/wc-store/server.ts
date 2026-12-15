@@ -1,4 +1,6 @@
+import { cache } from 'react';
 import { fetchJson, fetchJsonPaginated } from '@/lib/api/client';
+import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
 import { serverWcStoreApiBase, serverWpApiBase } from '@/lib/api/server-config';
 import type { WcStoreCategory, WcStoreProduct, WcStoreProductsQuery } from '@/lib/api/types/wc-store';
 import { decodeWcCategory } from '@/lib/htmlEntities';
@@ -82,13 +84,52 @@ export async function getStoreProductsPaginatedServer(
   });
 }
 
-export async function getStoreCategoryBySlugServer(
-  slug: string,
-): Promise<WcStoreCategory | null> {
+/**
+ * All product categories (Store API returns the whole tree in one response and
+ * ignores `slug=`, so lookups by slug must filter this list). Cached by Next's
+ * fetch cache for the category ISR interval and deduped per render.
+ */
+export const getStoreCategoriesServer = cache(async (): Promise<WcStoreCategory[]> => {
   const categories = await fetchJson<WcStoreCategory[]>(
     serverWcStoreApiBase,
     '/products/categories',
-    { searchParams: { slug, per_page: 1 } },
+    { next: { revalidate: REVALIDATE_CATEGORY } },
   );
-  return categories[0] ? decodeWcCategory(categories[0]) : null;
+  return categories.map(decodeWcCategory);
+});
+
+export async function getStoreCategoryBySlugServer(
+  slug: string,
+): Promise<WcStoreCategory | null> {
+  const categories = await getStoreCategoriesServer();
+  return categories.find((c) => c.slug === slug) ?? null;
+}
+
+export type CategoryPathResolution =
+  /** Every segment exists and each one is the parent of the next. */
+  | { status: 'ok'; chain: WcStoreCategory[] }
+  /** Last segment exists but under another parent: canonical path to redirect to. */
+  | { status: 'moved'; canonicalSegments: string[] }
+  | { status: 'missing' };
+
+/** Validate `/product-category/a/b/c/` against the live WooCommerce category tree. */
+export async function resolveCategoryPathServer(
+  segments: string[],
+): Promise<CategoryPathResolution> {
+  const categories = await getStoreCategoriesServer();
+  const bySlug = new Map(categories.map((c) => [c.slug, c]));
+  const byId = new Map(categories.map((c) => [c.id, c]));
+
+  const deepest = bySlug.get(segments[segments.length - 1] ?? '');
+  if (!deepest) return { status: 'missing' };
+
+  const chain: WcStoreCategory[] = [];
+  for (let node: WcStoreCategory | undefined = deepest; node; node = byId.get(node.parent)) {
+    chain.unshift(node);
+    if (chain.length > 10) break; // guard against a malformed (cyclic) tree
+  }
+
+  const canonicalSegments = chain.map((c) => c.slug);
+  if (canonicalSegments.join('/') === segments.join('/')) return { status: 'ok', chain };
+  return { status: 'moved', canonicalSegments };
 }

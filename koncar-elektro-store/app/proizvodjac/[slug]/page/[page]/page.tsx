@@ -15,17 +15,15 @@ const titleCaseLabel = (label: string) =>
         .join(' ')
     : label;
 
-function humanizeBrandSlug(slug: string): string {
-  return slug
-    .split('-')
-    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
-    .join(' ');
-}
-
+/**
+ * Known brand from the synced `wcAttributes` snapshot (same source as the brand
+ * URLs in the sitemap). Unknown slugs are a real 404 instead of an empty 200 page
+ * (SEO T-01); a new WP brand needs `scripts/sync-wc-attributes.mjs` + deploy.
+ */
 function resolveBrand(slug: string) {
   const known = getBrandFilterOptions().find((o) => o.slug === slug);
-  if (known) return known;
-  return { label: humanizeBrandSlug(slug), slug };
+  if (!known) notFound();
+  return known;
 }
 
 export function generateMetadata({ params }: Props): Metadata {

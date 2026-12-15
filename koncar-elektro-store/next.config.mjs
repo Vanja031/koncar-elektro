@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seoRedirects } from './seo-redirects.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,6 +21,9 @@ const nextConfig = {
   experimental: {
     cpus: 1,
     workerThreads: false,
+  },
+  async redirects() {
+    return seoRedirects;
   },
   async rewrites() {
     return [
