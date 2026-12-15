@@ -2,9 +2,18 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getBrandFilterOptions } from '@/lib/listingFilters';
 import { metadataForManufacturer } from '@/lib/seo/metadata';
+import { HydrationBoundary } from '@tanstack/react-query';
+import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
+import {
+  dehydrateCatalog,
+  newPrefetchClient,
+  prefetchBrandListing,
+} from '@/lib/isr/catalogHydration';
 import ManufacturerPage from '@/views/ManufacturerPage';
 
 type Props = { params: { slug: string } };
+
+export const revalidate = REVALIDATE_CATEGORY;
 
 const titleCaseLabel = (label: string) =>
   /^[A-ZŠĐČĆŽ0-9 .-]+$/.test(label)
@@ -32,10 +41,16 @@ export function generateMetadata({ params }: Props): Metadata {
   return metadataForManufacturer(`/proizvodjac/${params.slug}/`, name);
 }
 
-export default function ProizvodjacRoute({ params }: Props) {
+export default async function ProizvodjacRoute({ params }: Props) {
   const brand = resolveBrand(params.slug);
 
+  // Products in the server HTML (SEO T-04); the hook falls back to the browser on API errors.
+  const queryClient = newPrefetchClient();
+  await prefetchBrandListing(queryClient, params.slug, 1);
+
   return (
-    <ManufacturerPage brandSlug={params.slug} brandName={titleCaseLabel(brand.label)} />
+    <HydrationBoundary state={dehydrateCatalog(queryClient)}>
+      <ManufacturerPage brandSlug={params.slug} brandName={titleCaseLabel(brand.label)} />
+    </HydrationBoundary>
   );
 }

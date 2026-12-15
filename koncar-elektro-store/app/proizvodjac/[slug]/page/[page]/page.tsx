@@ -2,9 +2,18 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getBrandFilterOptions } from '@/lib/listingFilters';
 import { metadataForManufacturer } from '@/lib/seo/metadata';
+import { HydrationBoundary } from '@tanstack/react-query';
+import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
+import {
+  dehydrateCatalog,
+  newPrefetchClient,
+  prefetchBrandListing,
+} from '@/lib/isr/catalogHydration';
 import ManufacturerPage from '@/views/ManufacturerPage';
 
 type Props = { params: { slug: string; page: string } };
+
+export const revalidate = REVALIDATE_CATEGORY;
 
 const titleCaseLabel = (label: string) =>
   /^[A-ZŠĐČĆŽ0-9 .-]+$/.test(label)
@@ -36,18 +45,26 @@ export function generateMetadata({ params }: Props): Metadata {
   return metadataForManufacturer(pathname, name);
 }
 
-export default function ProizvodjacPaginatedRoute({ params }: Props) {
+export default async function ProizvodjacPaginatedRoute({ params }: Props) {
   const brand = resolveBrand(params.slug);
   const pageNum = Number(params.page);
-  if (!Number.isFinite(pageNum) || pageNum < 2) {
+  if (!Number.isInteger(pageNum) || pageNum < 2) {
     notFound();
   }
 
+  // Products in the server HTML (SEO T-04); the hook falls back to the browser on API errors.
+  const queryClient = newPrefetchClient();
+  const totalPages = await prefetchBrandListing(queryClient, params.slug, pageNum);
+  // Past the last page is a 404, not an empty archive (soft-404, SEO T-01/T-04).
+  if (totalPages !== undefined && pageNum > totalPages) notFound();
+
   return (
-    <ManufacturerPage
-      brandSlug={params.slug}
-      brandName={titleCaseLabel(brand.label)}
-      initialPage={pageNum}
-    />
+    <HydrationBoundary state={dehydrateCatalog(queryClient)}>
+      <ManufacturerPage
+        brandSlug={params.slug}
+        brandName={titleCaseLabel(brand.label)}
+        initialPage={pageNum}
+      />
+    </HydrationBoundary>
   );
 }

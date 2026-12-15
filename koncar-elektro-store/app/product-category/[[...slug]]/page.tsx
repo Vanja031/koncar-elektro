@@ -1,11 +1,23 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { HydrationBoundary } from '@tanstack/react-query';
+import { getParentListing } from '@/data/catalogListing';
 import { resolveCategoryPathServer, type CategoryPathResolution } from '@/lib/api/wc-store/server';
 import { fetchListingForRoute } from '@/lib/isr/listing';
 import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
 import { metadataForCategory, metadataForStaticPath } from '@/lib/seo/metadata';
 import { buildBreadcrumbJsonLd, jsonLdScriptProps } from '@/lib/seo/jsonld';
-import { parseProductCategoryPath } from '@/lib/routeParser';
+import {
+  dehydrateCatalog,
+  newPrefetchClient,
+  prefetchHubBestSellers,
+  prefetchNavigationCategories,
+  prefetchParentBestSellers,
+} from '@/lib/isr/catalogHydration';
+import { isParentListingRoute } from '@/lib/catalogUrls';
+import { findWcParentByInternalSlug } from '@/lib/navigation/buildNavigationMenu';
+import { isProgramCategoryHub, parseProductCategoryPath } from '@/lib/routeParser';
+import { programToWcSlug, wcToProgramSlug } from '@/lib/wcSlugs';
 import ProductCategoryRoute from '@/views/ProductCategoryRoute';
 
 type Props = { params: { slug?: string[] } };
@@ -53,6 +65,35 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   );
 }
 
+/**
+ * Server data for the hooks of the category views (SEO T-04): the category tree
+ * (subcategory cards and sibling chips on every listing) plus the best sellers
+ * of parent and program hubs. Without it these render only in the browser.
+ */
+async function prefetchCategoryPage(slugParts: string[]) {
+  const queryClient = newPrefetchClient();
+  const categories = await prefetchNavigationCategories(queryClient);
+
+  if (isProgramCategoryHub(slugParts)) {
+    const program = wcToProgramSlug(slugParts[0]);
+    if (program) await prefetchHubBestSellers(queryClient, programToWcSlug(program));
+  } else {
+    const parsed = parseProductCategoryPath(slugParts);
+    const isParentHub =
+      parsed &&
+      isParentListingRoute(parsed.categorySlug, parsed.parentSlug, parsed.listingSlug) &&
+      getParentListing(parsed.categorySlug, parsed.parentSlug);
+    // Same resolution as ProductsPage's `resolvedParentWc` once categories are loaded.
+    const parentWcSlug =
+      isParentHub && categories
+        ? findWcParentByInternalSlug(parsed.parentSlug, categories)?.slug
+        : undefined;
+    if (parentWcSlug) await prefetchParentBestSellers(queryClient, parentWcSlug);
+  }
+
+  return dehydrateCatalog(queryClient);
+}
+
 function humanizeSlug(slug: string): string {
   return slug
     .split('-')
@@ -87,10 +128,14 @@ export default async function ProductCategoryPage({ params }: Props) {
     breadcrumbJsonLd = buildBreadcrumbJsonLd(items);
   }
 
+  const catalogState = slugParts.length > 0 ? await prefetchCategoryPage(slugParts) : undefined;
+
   return (
     <>
       {breadcrumbJsonLd && <script {...jsonLdScriptProps(breadcrumbJsonLd)} />}
-      <ProductCategoryRoute initialListing={initialListing ?? undefined} />
+      <HydrationBoundary state={catalogState}>
+        <ProductCategoryRoute initialListing={initialListing ?? undefined} />
+      </HydrationBoundary>
     </>
   );
 }

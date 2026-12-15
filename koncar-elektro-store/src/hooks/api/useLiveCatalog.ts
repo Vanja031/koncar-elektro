@@ -1,4 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  liveBestSellersQueryKey,
+  liveProductsQueryKey,
+  liveSearchProductsQueryKey,
+} from '@/lib/api/queryKeys';
 import { mapStoreProductToDetail } from '@/lib/api/mappers/productDetail';
 import { leafCategorySlug, mapStoreProductToCatalog } from '@/lib/api/mappers/product';
 import {
@@ -84,7 +89,7 @@ export function useLiveProductsByCategory(
   const { page = 1, perPage = 24, sort = 'bestsellers', filters = {} } = options;
 
   return useQuery({
-    queryKey: ['live-products', categorySlug, page, perPage, sort, filters],
+    queryKey: liveProductsQueryKey(categorySlug, page, perPage, sort, filters),
     queryFn: async () => {
       if (!categorySlug) {
         return { products: [], total: 0, totalPages: 0, page: 1 };
@@ -180,7 +185,7 @@ export function useLiveBestSellers(
   const { page = 1, perPage = 12, categorySlug } = options;
 
   return useQuery({
-    queryKey: ['live-best-sellers', page, perPage, categorySlug],
+    queryKey: liveBestSellersQueryKey(page, perPage, categorySlug),
     queryFn: async () => {
       const result = await getStoreProductsPaginated({
         category: categorySlug,
@@ -222,7 +227,7 @@ export function useLiveSearchProducts(
   const hasQuery = Boolean(search?.trim()) || Boolean(category) || onSale || hasAttributeFilters;
 
   return useQuery({
-    queryKey: ['live-search-products', search, category, onSale, page, perPage, sort, filters],
+    queryKey: liveSearchProductsQueryKey(search, category, onSale, page, perPage, sort, filters),
     queryFn: async () => {
       const sortQuery = listingSortToStoreQuery(sort);
       const filterParams = listingFiltersToSearchParams(filters);

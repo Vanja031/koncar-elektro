@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { navigationCategoriesQueryKey } from '@/lib/api/queryKeys';
 import {
   defaultCategoryByMode,
   type MegaMenuCategory,
@@ -27,7 +28,7 @@ const emptyOther = otherProgramMenuDefs.map((def) => ({
 
 export function useNavigationMenu() {
   const query = useQuery({
-    queryKey: ['wc-navigation-categories'],
+    queryKey: navigationCategoriesQueryKey,
     queryFn: fetchAllStoreCategories,
     enabled: useLiveApi,
     staleTime: 30 * 60 * 1000,
