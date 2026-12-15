@@ -34,8 +34,7 @@
     "build:seo-index": "node scripts/build-seo-baseline-index.mjs",
     "build:product-images": "node scripts/build-product-image-index.mjs",
     "predev": "node scripts/build-seo-baseline-index.mjs",
-    "prebuild": "node scripts/build-seo-baseline-index.mjs",
-    "postinstall": "next build"
+    "prebuild": "node scripts/build-seo-baseline-index.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.2.0",

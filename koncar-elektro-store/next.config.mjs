@@ -22,6 +22,18 @@ const nextConfig = {
     cpus: 1,
     workerThreads: false,
   },
+  async headers() {
+    return [
+      {
+        // HSTS (SEO T-03). Browsers honour it only over HTTPS; the HTTP→HTTPS
+        // and www→apex 301s live in public_html/.htaccess. Start at 1 day and
+        // raise to 1 year (31536000) once the redirects are confirmed stable.
+        // No includeSubDomains/preload: other subdomains are not audited.
+        source: '/:path*',
+        headers: [{ key: 'Strict-Transport-Security', value: 'max-age=86400' }],
+      },
+    ];
+  },
   async redirects() {
     return seoRedirects;
   },
