@@ -15,6 +15,13 @@ export const wcAttributes = [
         "name": "ADK",
         "slug": "adk"
       },
+      // Added by hand (SEO, 2026-12-15): live pa_proizvodjac term, linked from the
+      // homepage brand strip and the sitemap; missing here made /proizvodjac/agm/ 404.
+      {
+        "id": 1071,
+        "name": "AGM",
+        "slug": "agm"
+      },
       {
         "id": 4724,
         "name": "Agrina",
