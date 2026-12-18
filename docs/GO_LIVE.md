@@ -44,6 +44,10 @@ Prebaciti sa staging WP na **live** WP, pa tek onda DNS.
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | `G-2HJ9BTPBK7` | isto |
 | `NEXT_PUBLIC_ANALYTICS_LIVE` | `false` | **`true`** (samo Production) |
 | `NEXT_PUBLIC_GTM_ID` | prazno | kad klijent dostavi Container ID |
+| `NEXT_PUBLIC_META_PIXEL_ID` | prazno | Meta Pixel / dataset ID (15–16 cifara) |
+| `NEXT_PUBLIC_GOOGLE_ADS_ID` | prazno | Google Ads tag `AW-…` |
+| `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL` | prazno | label konverzije „Kupovina“ |
+| `NEXT_PUBLIC_GOOGLE_ADS_CONTACT_LABEL` | prazno | label konverzije „Poziv / Viber“ (opciono) |
 
 Napomena: ako RaiAccept lozinka sadrži `$`, na Vercel-u escape kao `\$`.
 

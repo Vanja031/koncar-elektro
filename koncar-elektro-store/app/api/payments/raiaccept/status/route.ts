@@ -40,6 +40,13 @@ export async function GET(request: Request) {
         shipping: Number(wcOrder.shipping_total || 0),
         total: Number(wcOrder.total),
         itemCount,
+        // Line items for the GA4 / Meta `purchase` event (cart is gone after the redirect).
+        items: wcOrder.line_items.map((line) => ({
+          id: line.product_id ?? 0,
+          name: line.name,
+          price: Number(line.price ?? Number(line.total) / Math.max(1, line.quantity)),
+          quantity: line.quantity,
+        })),
       },
     });
   } catch (error) {

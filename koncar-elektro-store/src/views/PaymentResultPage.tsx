@@ -89,6 +89,7 @@ const PaymentResultPage = () => {
             createdAt: new Date().toISOString(),
             mode: 'live',
             wcOrderId: data.order.orderId,
+            items: Array.isArray(data.order.items) ? data.order.items : [],
           };
           savePlacedOrder(order);
           setState({ phase: 'success', order });
@@ -113,7 +114,17 @@ const PaymentResultPage = () => {
     if (state.phase !== 'success') return;
     const order = state.order;
     if (sessionStorage.getItem(PURCHASE_TRACKED_KEY) !== order.id) {
-      trackPurchase({ transactionId: order.id, value: order.total, shipping: order.shipping, items: [] });
+      trackPurchase({
+        transactionId: order.id,
+        value: order.total,
+        shipping: order.shipping,
+        items: (order.items ?? []).map((item) => ({
+          item_id: item.id,
+          item_name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+      });
       sessionStorage.setItem(PURCHASE_TRACKED_KEY, order.id);
     }
   }, [state]);

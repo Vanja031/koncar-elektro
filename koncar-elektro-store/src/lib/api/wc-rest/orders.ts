@@ -91,6 +91,9 @@ export type WcOrderLineItem = {
   name: string;
   quantity: number;
   total: string;
+  product_id?: number;
+  /** Unit price after discounts (WC REST returns it as a number). */
+  price?: number;
 };
 
 export type WcOrderMeta = { id?: number; key: string; value: string };

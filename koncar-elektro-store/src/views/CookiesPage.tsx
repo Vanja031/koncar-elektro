@@ -44,6 +44,12 @@ const CookiesPage = () => (
           <strong>Analitički</strong> — Google Analytics (GA4), isključivo ako prihvatite kolačiće u
           baneru. Ako odbijete, analitika se ne učitava.
         </li>
+        <li>
+          <strong>Marketinški</strong> — Meta Pixel (Facebook/Instagram) i Google Ads, isključivo ako
+          prihvatite kolačiće u baneru. Služe za merenje uspeha naših oglasa (npr. da li je posle
+          klika na oglas usledila kupovina) i za prikazivanje relevantnih oglasa. Ako odbijete, ne
+          učitavaju se.
+        </li>
       </ul>
 
       <h2>Zašto prikupljamo tehničke podatke</h2>
