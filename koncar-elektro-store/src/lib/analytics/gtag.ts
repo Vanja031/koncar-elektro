@@ -91,9 +91,34 @@ const toMetaParams = (eventName: string, params: Record<string, unknown>) => {
   return payload;
 };
 
-/** Push an event to GA4/GTM and, for the mapped ones, to Meta. No-op server-side or before consent. */
-export function trackEvent(eventName: string, params: Record<string, unknown> = {}): void {
+/*
+ * Events fired before the tags are loaded (e.g. `view_item` in a page's mount
+ * effect, which runs before <Analytics>' effect on a full page load, or before
+ * the stored consent is read) wait here and are sent once Analytics calls
+ * `markTagsReady()`. If the visitor never consents, they are simply dropped.
+ */
+let tagsReady = false;
+const pending: Array<() => void> = [];
+const MAX_PENDING = 50;
+
+const whenTagsReady = (send: () => void) => {
   if (typeof window === 'undefined') return;
+  if (tagsReady) send();
+  else if (analyticsEnabled && pending.length < MAX_PENDING) pending.push(send);
+};
+
+/** Called by <Analytics> right after the tags are installed (consent given, production host). */
+export function markTagsReady(): void {
+  tagsReady = true;
+  pending.splice(0).forEach((send) => send());
+}
+
+/** Push an event to GA4/GTM and, for the mapped ones, to Meta. Queued until consent + tags. */
+export function trackEvent(eventName: string, params: Record<string, unknown> = {}): void {
+  whenTagsReady(() => sendEvent(eventName, params));
+}
+
+function sendEvent(eventName: string, params: Record<string, unknown>): void {
   window.dataLayer = window.dataLayer ?? [];
   window.dataLayer.push({ event: eventName, ...params });
   window.gtag?.('event', eventName, params);
@@ -112,9 +137,10 @@ export function trackEvent(eventName: string, params: Record<string, unknown> = 
 
 /** Pageview on every client-side route change (App Router doesn't do this automatically). */
 export function trackPageview(url: string): void {
-  if (typeof window === 'undefined') return;
-  if (GA_MEASUREMENT_ID) trackEvent('page_view', { page_path: url });
-  window.fbq?.('track', 'PageView');
+  whenTagsReady(() => {
+    if (GA_MEASUREMENT_ID) sendEvent('page_view', { page_path: url });
+    window.fbq?.('track', 'PageView');
+  });
 }
 
 export const trackViewItem = (item: GaItem) =>
@@ -143,13 +169,15 @@ export const trackPurchase = (params: {
     shipping: params.shipping,
     items: params.items,
   });
-  if (ADS_PURCHASE_SEND_TO && typeof window !== 'undefined') {
-    window.gtag?.('event', 'conversion', {
-      send_to: ADS_PURCHASE_SEND_TO,
-      value: params.value,
-      currency: 'RSD',
-      transaction_id: params.transactionId,
-    });
+  if (ADS_PURCHASE_SEND_TO) {
+    whenTagsReady(() =>
+      window.gtag?.('event', 'conversion', {
+        send_to: ADS_PURCHASE_SEND_TO,
+        value: params.value,
+        currency: 'RSD',
+        transaction_id: params.transactionId,
+      }),
+    );
   }
 };
 
@@ -158,7 +186,7 @@ export type ContactMethod = 'phone' | 'viber' | 'whatsapp' | 'email';
 /** Click on a phone / Viber / WhatsApp / e-mail link — a lead for a tools shop. */
 export const trackContact = (method: ContactMethod, location: string) => {
   trackEvent('contact', { method, link_location: location });
-  if (ADS_CONTACT_SEND_TO && typeof window !== 'undefined') {
-    window.gtag?.('event', 'conversion', { send_to: ADS_CONTACT_SEND_TO });
+  if (ADS_CONTACT_SEND_TO) {
+    whenTagsReady(() => window.gtag?.('event', 'conversion', { send_to: ADS_CONTACT_SEND_TO }));
   }
 };

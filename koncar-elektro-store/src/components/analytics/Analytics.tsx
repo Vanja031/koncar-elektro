@@ -10,6 +10,7 @@ import {
   GTAG_LOADER_ID,
   GTM_CONTAINER_ID,
   META_PIXEL_ID,
+  markTagsReady,
   trackContact,
   trackPageview,
   type ContactMethod,
@@ -98,6 +99,8 @@ export const Analytics = () => {
   useEffect(() => {
     if (!granted) return;
     loadTags();
+    // Send what the page queued before the tags existed (view_item…), then the pageview.
+    markTagsReady();
     const query = searchParams.toString();
     trackPageview(query ? `${pathname}?${query}` : pathname);
   }, [granted, pathname, searchParams]);

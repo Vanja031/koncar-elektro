@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const loadModule = async (env: Record<string, string>) => {
   vi.resetModules();
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
-  return import('./gtag');
+  const mod = await import('./gtag');
+  mod.markTagsReady();
+  return mod;
 };
 
 describe('conversion tracking', () => {
@@ -77,5 +79,19 @@ describe('conversion tracking', () => {
     expect(META_PIXEL_ID).toBe('');
     expect(GOOGLE_ADS_ID).toBe('');
     expect(gtag).not.toHaveBeenCalledWith('event', 'conversion', expect.anything());
+  });
+
+  it('queues events fired before the tags are ready and sends them once ready', async () => {
+    vi.resetModules();
+    for (const [key, value] of Object.entries(liveEnv)) vi.stubEnv(key, value);
+    const { trackViewItem, markTagsReady } = await import('./gtag');
+
+    trackViewItem({ item_id: 9, item_name: 'Agregat', price: 50000 });
+    expect(fbq).not.toHaveBeenCalled();
+    expect(gtag).not.toHaveBeenCalled();
+
+    markTagsReady();
+    expect(gtag).toHaveBeenCalledWith('event', 'view_item', expect.objectContaining({ value: 50000 }));
+    expect(fbq).toHaveBeenCalledWith('track', 'ViewContent', expect.objectContaining({ content_ids: ['9'] }));
   });
 });
