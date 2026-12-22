@@ -222,6 +222,23 @@ export async function syncOrderShipping(
   }
 }
 
+/**
+ * Moves an order we just created to the trash (not a permanent delete), with
+ * a note why. Used when WooCommerce's total is not the amount the customer
+ * confirmed — before any customer e-mail or payment.
+ */
+export async function trashUnconfirmedOrder(id: string | number, reason: string): Promise<void> {
+  try {
+    await wcV3Fetch(`/orders/${id}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ note: reason, customer_note: false }),
+    });
+    await wcV3Fetch(`/orders/${id}`, { method: 'DELETE' });
+  } catch (err) {
+    console.error('[wc-rest/orders] could not trash unconfirmed order', id, err);
+  }
+}
+
 /** Updates order fields and/or appends a private order note in one call. */
 export async function updateWcOrder(
   id: string | number,

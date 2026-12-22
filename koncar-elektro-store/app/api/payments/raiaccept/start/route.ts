@@ -7,7 +7,14 @@ import {
   updateWcOrder,
   WcRestError,
 } from '@/lib/api/wc-rest/orders';
-import { CouponError, priceCheckout } from '@/lib/api/wc-rest/coupons';
+import {
+  CouponError,
+  orderTotalMatches,
+  PriceChangedError,
+  priceCheckout,
+} from '@/lib/api/wc-rest/coupons';
+import { trashUnconfirmedOrder } from '@/lib/api/wc-rest/orders';
+import { parseExpectedPrices, type ExpectedPrices } from '@/lib/checkout/expectedPrices';
 import { createOrderEntry, createPaymentSession, RaiAcceptError } from '@/lib/payments/raiaccept';
 import type { CreateOrderEntryInput } from '@/lib/payments/raiaccept';
 import { SITE_URL } from '@/lib/seo/site';
@@ -19,7 +26,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type StartBody = {
-  items?: Array<{ productId?: number; quantity?: number }>;
+  items?: Array<{ productId?: number; quantity?: number; unitPrice?: number }>;
+  /** Total the customer saw on the submit button. */
+  expectedTotal?: number;
   email?: string;
   phone?: string;
   firstName?: string;
@@ -48,7 +57,7 @@ type ValidatedStart = {
   subtotal: number;
   totalWeightKg: number;
   couponCode?: string;
-};
+} & ExpectedPrices;
 
 function validateBody(body: StartBody): { ok: true; data: ValidatedStart } | { ok: false; message: string } {
   const items = (body.items ?? [])
@@ -95,6 +104,7 @@ function validateBody(body: StartBody): { ok: true; data: ValidatedStart } | { o
       subtotal,
       totalWeightKg,
       ...(couponCode ? { couponCode } : {}),
+      ...parseExpectedPrices(body),
     },
   };
 }
@@ -141,7 +151,10 @@ export async function POST(request: Request) {
       couponCode: input.couponCode,
       items: input.items,
       subtotal: input.subtotal,
+      totalWeightKg: input.totalWeightKg,
       email: input.email,
+      expectedPrices: input.expectedPrices,
+      expectedTotal: input.expectedTotal,
     });
     let wcOrder = await createPendingWcOrder({
       ...input,
@@ -156,9 +169,21 @@ export async function POST(request: Request) {
       subtotal: pricing.subtotal,
       totalWeightKg: input.totalWeightKg,
     });
-    if (input.couponCode) {
-      await syncOrderShipping(wcOrder.id, pricing.subtotal, input.totalWeightKg);
-      wcOrder = await getWcOrder(wcOrder.id);
+    await syncOrderShipping(wcOrder.id, pricing.subtotal, input.totalWeightKg);
+    wcOrder = await getWcOrder(wcOrder.id);
+
+    // Before the bank page: WooCommerce's amount must be the one the customer confirmed.
+    if (!orderTotalMatches(wcOrder.total, pricing)) {
+      console.error('[raiaccept/start] order total differs from confirmed quote', {
+        orderId: wcOrder.id,
+        quote: pricing.orderTotal,
+        order: wcOrder.total,
+      });
+      await trashUnconfirmedOrder(
+        wcOrder.id,
+        `Plaćanje nije pokrenuto: iznos ${wcOrder.total} RSD nije iznos koji je kupac video (${pricing.orderTotal} RSD).`,
+      );
+      throw new PriceChangedError(pricing.prices, Number(wcOrder.total));
     }
     const wcOrderId = String(wcOrder.id);
     const amount = Number(wcOrder.total);
@@ -227,6 +252,12 @@ export async function POST(request: Request) {
       paymentRedirectURL: session.paymentRedirectURL,
     });
   } catch (error) {
+    if (error instanceof PriceChangedError) {
+      return NextResponse.json(
+        { code: 'price_changed', message: error.message, prices: error.prices, total: error.total },
+        { status: 409 },
+      );
+    }
     if (error instanceof CouponError) {
       return NextResponse.json(
         { code: 'invalid_coupon', message: error.message },

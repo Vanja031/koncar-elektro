@@ -16,6 +16,7 @@ import {
   type PaymentMethod,
 } from '@/lib/order';
 import { CheckoutClientError, placeOrderViaApi, startCardPayment } from '@/lib/checkout/placeOrderClient';
+import { PriceChangeNotice } from '@/components/checkout/PriceChangeNotice';
 import { ROUTES } from '@/lib/catalogUrls';
 
 export const CHECKOUT_FORM_ID = 'checkout-form';
@@ -76,6 +77,8 @@ export const CheckoutForm = ({
     clearCart,
     couponCode,
     couponPending,
+    applyServerPrices,
+    dismissPriceNotice,
   } = useCart();
   const { customer } = useAuth();
   const [form, setForm] = useState<FormState>(initialForm);
@@ -123,6 +126,14 @@ export const CheckoutForm = ({
     }
 
     onSubmittingChange?.(true);
+    // Submitting again = the customer accepts the total now on the button.
+    dismissPriceNotice();
+    // Unit prices and total exactly as shown; the shop refuses the order if they changed.
+    const pricedItems = lines.map((line) => ({
+      productId: line.productId,
+      quantity: line.quantity,
+      unitPrice: line.price,
+    }));
 
     try {
       if (form.paymentMethod === 'card') {
@@ -130,7 +141,8 @@ export const CheckoutForm = ({
         // is intentionally NOT cleared here so a failed/cancelled payment
         // leaves the shopper with their cart intact to retry.
         const { paymentRedirectURL } = await startCardPayment({
-          items: lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
+          items: pricedItems,
+          expectedTotal: total,
           email: form.email.trim(),
           phone: form.phone.trim(),
           firstName: form.firstName.trim(),
@@ -148,10 +160,7 @@ export const CheckoutForm = ({
       }
 
       const { placed } = await placeOrderViaApi({
-        items: lines.map((line) => ({
-          productId: line.productId,
-          quantity: line.quantity,
-        })),
+        items: pricedItems,
         email: form.email.trim(),
         phone: form.phone.trim(),
         firstName: form.firstName.trim(),
@@ -185,6 +194,16 @@ export const CheckoutForm = ({
       navigate(ROUTES.checkoutThanks);
       clearCart();
     } catch (err) {
+      if (err instanceof CheckoutClientError && err.code === 'price_changed' && err.prices) {
+        // No order was created. Show the new prices and let the customer decide.
+        applyServerPrices(err.prices, total);
+        toast.warning('Cena se promenila', {
+          description: 'Porudžbina nije poslata. Proverite novi iznos i potvrdite ponovo.',
+          duration: 10000,
+        });
+        onSubmittingChange?.(false);
+        return;
+      }
       const message =
         err instanceof CheckoutClientError
           ? err.message
@@ -355,6 +374,8 @@ export const CheckoutForm = ({
           {form.paymentMethod === 'bank' && 'Instrukcije za uplatu stižu na email nakon potvrde.'}
         </p>
       </div>
+
+      <PriceChangeNotice className="lg:hidden" />
 
       <button
         type="submit"

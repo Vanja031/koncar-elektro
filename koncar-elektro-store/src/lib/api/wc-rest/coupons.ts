@@ -15,6 +15,7 @@ import {
   type CouponLineInput,
   type CouponQuote,
 } from '@/lib/coupon';
+import { calculateShipping } from '@/lib/shipping';
 
 export class CouponError extends Error {
   status: number;
@@ -23,6 +24,29 @@ export class CouponError extends Error {
     super(message);
     this.name = 'CouponError';
     this.status = status;
+  }
+}
+
+/** Current price of one product, sent back so the cart can show it. */
+export type CurrentPrice = { price: number; oldPrice?: number };
+
+/**
+ * The customer's cart (what they saw and agreed to) no longer matches the
+ * shop's current prices. No order is created; the cart gets these prices.
+ */
+export class PriceChangedError extends Error {
+  status = 409;
+  prices: Record<number, CurrentPrice>;
+  /** Order total (with shipping) at current prices. */
+  total: number;
+
+  constructor(prices: Record<number, CurrentPrice>, total: number) {
+    super(
+      'Cena nekih artikala se promenila u međuvremenu. Proverite novi iznos i potvrdite porudžbinu ponovo.',
+    );
+    this.name = 'PriceChangedError';
+    this.prices = prices;
+    this.total = total;
   }
 }
 
@@ -78,6 +102,12 @@ export type PricedCheckout = {
   items: PricedCheckoutItem[];
   meta: Array<{ key: string; value: string }>;
   note?: string;
+  /** Shipping by our weight / free-delivery rule, on the discounted subtotal. */
+  shipping: number;
+  /** What WooCommerce must end up charging: subtotal + shipping (PDV included). */
+  orderTotal: number;
+  /** Current unit price per product (for the cart when something changed). */
+  prices: Record<number, CurrentPrice>;
 };
 
 function fold(value: string): string {
@@ -243,6 +273,7 @@ export async function resolveCoupon(
   rawCode: string,
   items: Array<{ productId: number; quantity: number }>,
   email?: string,
+  preloadedProducts?: Map<number, WcProductForCoupon>,
 ): Promise<ResolvedCoupon> {
   const code = rawCode.trim().toLowerCase();
   if (!code) throw new CouponError('Unesite kod za popust.');
@@ -251,7 +282,10 @@ export async function resolveCoupon(
   let coupon: WcCoupon | null;
   let products: Map<number, WcProductForCoupon>;
   try {
-    [coupon, products] = await Promise.all([findCoupon(code), fetchProducts(items.map((item) => item.productId))]);
+    [coupon, products] = await Promise.all([
+      findCoupon(code),
+      preloadedProducts ?? fetchProducts(items.map((item) => item.productId)),
+    ]);
   } catch (error) {
     if (error instanceof CouponError) throw error;
     console.error('[coupon] lookup failed', error);
@@ -296,22 +330,68 @@ export async function resolveCoupon(
   };
 }
 
-/** Replaces client totals when a code is present. Without a code, the cart snapshot is unchanged. */
+/**
+ * Prices the order from WooCommerce's current product prices (never the
+ * browser's), with or without a code, and fixes every line total so the order
+ * WooCommerce saves is exactly this quote.
+ *
+ * When the browser says which unit prices / total the customer saw
+ * (`expectedPrices`, `expectedTotal`) and they differ from the current ones,
+ * throws `PriceChangedError` instead — the customer must confirm the new amount.
+ */
 export async function priceCheckout(input: {
   couponCode?: string | null;
   items: Array<{ productId: number; quantity: number }>;
   subtotal: number;
+  totalWeightKg: number;
   email?: string;
+  expectedPrices?: Record<number, number>;
+  expectedTotal?: number;
 }): Promise<PricedCheckout> {
   const code = input.couponCode?.trim().toLowerCase() ?? '';
-  if (!code) {
-    return { subtotal: input.subtotal, items: input.items, meta: [] };
+  if (!input.items.length) throw new CouponError('Korpa je prazna.');
+
+  let products: Map<number, WcProductForCoupon>;
+  try {
+    products = await fetchProducts(input.items.map((item) => item.productId));
+  } catch (error) {
+    if (error instanceof CouponError) throw error;
+    console.error('[checkout] product lookup failed', error);
+    throw new CouponError('Cene trenutno ne možemo da proverimo. Pokušajte ponovo.', 503);
   }
 
-  const resolved = await resolveCoupon(code, input.items, input.email);
-  const quote = resolved.quote;
+  const quote = code
+    ? (await resolveCoupon(code, input.items, input.email, products)).quote
+    : quoteCoupon('', linesFromProducts(input.items, products));
+  const shipping = calculateShipping(quote.discountedSubtotal, input.totalWeightKg).cost;
+  const orderTotal = roundMoney(quote.discountedSubtotal + shipping);
+
+  const prices: Record<number, CurrentPrice> = {};
+  for (const line of quote.lines) {
+    const regular = Math.round(Number(products.get(line.productId)?.regular_price));
+    prices[line.productId] = {
+      price: line.unitPrice,
+      ...(Number.isFinite(regular) && regular > line.unitPrice ? { oldPrice: regular } : {}),
+    };
+  }
+
+  const unitPriceChanged = quote.lines.some((line) => {
+    const seen = input.expectedPrices?.[line.productId];
+    return seen != null && Number.isFinite(seen) && Math.round(seen) !== line.unitPrice;
+  });
+  const totalChanged =
+    input.expectedTotal != null &&
+    Number.isFinite(input.expectedTotal) &&
+    Math.abs(input.expectedTotal - orderTotal) > PRICE_TOLERANCE;
+  if (unitPriceChanged || totalChanged) {
+    throw new PriceChangedError(prices, orderTotal);
+  }
+
   return {
     subtotal: quote.discountedSubtotal,
+    shipping,
+    orderTotal,
+    prices,
     items: quote.lines.map((line) => {
       const taxable = line.taxable !== false;
       return {
@@ -322,10 +402,24 @@ export async function priceCheckout(input: {
         total: (taxable ? grossToNet(line.lineTotal) : line.lineTotal).toFixed(2),
       };
     }),
-    meta: [
-      { key: '_koncar_coupon_code', value: quote.code },
-      { key: '_koncar_coupon_discount', value: quote.discount.toFixed(2) },
-    ],
-    note: `Primenjen kod ${quote.code}. Popust ${quote.discount.toFixed(2)} RSD.`,
+    meta: code
+      ? [
+          { key: '_koncar_coupon_code', value: quote.code },
+          { key: '_koncar_coupon_discount', value: quote.discount.toFixed(2) },
+        ]
+      : [],
+    ...(code ? { note: `Primenjen kod ${quote.code}. Popust ${quote.discount.toFixed(2)} RSD.` } : {}),
   };
+}
+
+/** RSD: WooCommerce rounds PDV per line, so allow under one dinar of drift. */
+export const PRICE_TOLERANCE = 0.99;
+
+/**
+ * Last line of defence after WooCommerce saved the order: if its total is not
+ * the quote the customer confirmed, the order must not go ahead.
+ */
+export function orderTotalMatches(orderTotal: unknown, pricing: PricedCheckout): boolean {
+  const total = Number(orderTotal);
+  return Number.isFinite(total) && Math.abs(total - pricing.orderTotal) <= PRICE_TOLERANCE;
 }

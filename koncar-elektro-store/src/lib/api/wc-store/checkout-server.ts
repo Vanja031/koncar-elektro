@@ -6,12 +6,19 @@
  */
 import {
   createPendingWcOrder,
+  getWcOrder,
   syncOrderShipping,
+  trashUnconfirmedOrder,
   updateWcOrder,
   WcRestError,
 } from '@/lib/api/wc-rest/orders';
-import { calculateShipping } from '@/lib/shipping';
-import { CouponError, priceCheckout } from '@/lib/api/wc-rest/coupons';
+import {
+  CouponError,
+  orderTotalMatches,
+  PriceChangedError,
+  priceCheckout,
+} from '@/lib/api/wc-rest/coupons';
+import type { ExpectedPrices } from '@/lib/checkout/expectedPrices';
 
 export type CheckoutLineInput = {
   productId: number;
@@ -38,7 +45,7 @@ export type PlaceOrderInput = {
   couponCode?: string;
   /** Order attribution meta (source / UTM) — see `buildAttributionMeta`. */
   metaData?: Array<{ key: string; value: string }>;
-};
+} & ExpectedPrices;
 
 export type PlaceOrderResult = {
   orderId: string;
@@ -47,6 +54,9 @@ export type PlaceOrderResult = {
   paymentMethod: 'cod' | 'bacs';
   customerName: string;
   note: string;
+  /** Totals as WooCommerce saved them (PDV included) — what the customer actually owes. */
+  total: number;
+  shipping: number;
 };
 
 const PAYMENT_TITLES: Record<'cod' | 'bacs', string> = {
@@ -115,16 +125,20 @@ export async function placeWcStoreOrder(input: PlaceOrderInput): Promise<PlaceOr
       couponCode: input.couponCode,
       items: input.items,
       subtotal: input.subtotal,
+      totalWeightKg: input.totalWeightKg,
       email: input.email,
+      expectedPrices: input.expectedPrices,
+      expectedTotal: input.expectedTotal,
     });
   } catch (err) {
+    if (err instanceof PriceChangedError) throw priceChangedRequestError(err);
     if (err instanceof CouponError) {
       throw new WcStoreRequestError(err.message, err.status, { code: 'invalid_coupon' });
     }
     throw err;
   }
 
-  const expectedShipping = calculateShipping(pricing.subtotal, input.totalWeightKg);
+  const expectedShipping = { cost: pricing.shipping };
 
   try {
     // 1) Pending first — avoid customer "processing" email until shipping is locked in.
@@ -148,6 +162,22 @@ export async function placeWcStoreOrder(input: PlaceOrderInput): Promise<PlaceOr
 
     // 2) Force our quote onto the order (covers WC recalculating zone flat_rate to 400).
     await syncOrderShipping(created.id, pricing.subtotal, input.totalWeightKg);
+
+    // 2b) Still pending, no customer e-mail yet: WooCommerce's total must be the
+    // amount the customer confirmed. Otherwise drop the order and ask again.
+    const saved = await getWcOrder(created.id);
+    if (!orderTotalMatches(saved.total, pricing)) {
+      console.error('[checkout] order total differs from confirmed quote', {
+        orderId: created.id,
+        quote: pricing.orderTotal,
+        order: saved.total,
+      });
+      await trashUnconfirmedOrder(
+        created.id,
+        `Porudžbina nije potvrđena: iznos ${saved.total} RSD nije iznos koji je kupac video (${pricing.orderTotal} RSD). Kupac je obavešten da proveri novi iznos.`,
+      );
+      throw priceChangedRequestError(new PriceChangedError(pricing.prices, Number(saved.total)));
+    }
 
     // 3) Status change → customer email with the totals after sync.
     const order = await updateWcOrder(created.id, {
@@ -176,6 +206,8 @@ export async function placeWcStoreOrder(input: PlaceOrderInput): Promise<PlaceOr
       paymentMethod: input.paymentMethod,
       customerName,
       note: customerNote,
+      total: Number(order.total),
+      shipping: Number(order.shipping_total),
     };
   } catch (err) {
     if (err instanceof WcRestError) {
@@ -190,6 +222,15 @@ export function getCheckoutRuntimeFlags() {
     liveCheckout: isLiveCheckoutEnabled(),
     forceTestCustomer: isForceTestCustomer(),
   };
+}
+
+/** 409 with the current prices, so the browser can update the cart and ask again. */
+function priceChangedRequestError(err: PriceChangedError): WcStoreRequestError {
+  return new WcStoreRequestError(err.message, 409, {
+    code: 'price_changed',
+    prices: err.prices,
+    total: err.total,
+  });
 }
 
 export { WcStoreRequestError };

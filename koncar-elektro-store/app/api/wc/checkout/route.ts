@@ -9,12 +9,15 @@ import { updateWcOrder } from '@/lib/api/wc-rest/orders';
 import { getSessionCustomer } from '@/lib/auth/session';
 import { createOrderId } from '@/lib/order';
 import { buildAttributionMeta } from '@/lib/attribution/server';
+import { parseExpectedPrices } from '@/lib/checkout/expectedPrices';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type CheckoutBody = {
-  items?: Array<{ productId?: number; quantity?: number }>;
+  items?: Array<{ productId?: number; quantity?: number; unitPrice?: number }>;
+  /** Total the customer saw on the submit button. */
+  expectedTotal?: number;
   email?: string;
   phone?: string;
   firstName?: string;
@@ -99,6 +102,7 @@ function validateBody(body: CheckoutBody): { ok: true; data: PlaceOrderInput } |
       subtotal,
       totalWeightKg,
       ...(couponCode ? { couponCode } : {}),
+      ...parseExpectedPrices(body),
     },
   };
 }
@@ -163,9 +167,18 @@ export async function POST(request: Request) {
       customerName: result.customerName,
       forceTestCustomer: flags.forceTestCustomer,
       note: result.note,
+      total: result.total,
+      shipping: result.shipping,
     });
   } catch (error) {
     if (error instanceof WcStoreRequestError) {
+      const details = error.body as { code?: string; prices?: unknown; total?: unknown } | null;
+      if (details?.code === 'price_changed') {
+        return NextResponse.json(
+          { code: 'price_changed', message: error.message, prices: details.prices, total: details.total },
+          { status: 409 },
+        );
+      }
       return NextResponse.json(
         {
           code: 'wc_store_error',

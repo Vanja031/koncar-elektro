@@ -4,9 +4,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { toast } from 'sonner';
+import { getStoreProductsByIds } from '@/lib/api/wc-store/products';
+import { mapStoreProductToCatalog } from '@/lib/api/mappers/product';
 import { koncarProducts } from '@/data/koncarProducts';
 import { getProductWeightKg, type WeighableProduct } from '@/lib/productWeight';
 import { calculateShipping } from '@/lib/shipping';
@@ -93,6 +97,16 @@ type CartContextValue = {
   closeAddedModal: () => void;
   applyCoupon: (code: string) => void;
   removeCoupon: () => void;
+  /** Set when the shop refused an order because prices changed; shown above "Završi porudžbinu". */
+  priceNotice: PriceNotice | null;
+  /** Puts the shop's current prices into the cart and shows `priceNotice`. */
+  applyServerPrices: (prices: Record<number, { price: number; oldPrice?: number }>, previousTotal: number) => void;
+  dismissPriceNotice: () => void;
+};
+
+export type PriceNotice = {
+  /** Total the customer saw before the shop refused the order. */
+  previousTotal: number;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -167,6 +181,58 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ items, products }));
   }, [items, products]);
 
+  // Prices in the saved cart can be days old. Once per page load, re-read the
+  // current price / stock of every product in it from WooCommerce, so the cart
+  // and checkout show what the order will actually cost. Products added during
+  // this visit already carry the page's current data and are skipped.
+  const freshIds = useRef(new Set<number>());
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const cartIdsKey = items.map((line) => line.productId).sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    const ids = items.map((line) => line.productId).filter((id) => !freshIds.current.has(id));
+    if (ids.length === 0) return;
+    // Marked before the request so a re-run (Strict Mode, quick cart edits)
+    // doesn't fetch twice; the result is applied even if this effect re-ran.
+    ids.forEach((id) => freshIds.current.add(id));
+    getStoreProductsByIds(ids)
+      .then((rows) => {
+        const freshById = new Map(
+          rows
+            .map((row) => mapStoreProductToCatalog(row))
+            .filter((fresh) => Number.isFinite(fresh.price) && fresh.price > 0)
+            .map((fresh) => [fresh.id, fresh] as const),
+        );
+        const changed = [...freshById.values()].filter((fresh) => {
+          const prev = productsRef.current[fresh.id];
+          return prev != null && prev.price !== fresh.price;
+        }).length;
+        setProducts((current) => {
+          const next = { ...current };
+          for (const [id, fresh] of freshById) {
+            const prev = next[id];
+            if (!prev) continue;
+            next[id] = { ...prev, price: fresh.price, oldPrice: fresh.oldPrice, inStock: fresh.inStock };
+          }
+          return next;
+        });
+        if (changed > 0) {
+          toast.info('Cene u korpi su ažurirane', {
+            description:
+              changed === 1
+                ? 'Cena jednog artikla se promenila od kada ste ga dodali u korpu.'
+                : `Cene ${changed} artikala su se promenile od kada ste ih dodali u korpu.`,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        // Keep the saved prices; the order itself is always priced by WooCommerce.
+        ids.forEach((id) => freshIds.current.delete(id));
+        console.warn('[cart] price refresh failed', error);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartIdsKey]);
+
   useEffect(() => {
     if (!couponCode || items.length === 0) {
       setCouponRates(null);
@@ -235,6 +301,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   const addItem = useCallback((product: CartProduct, quantity = 1) => {
     if (!product?.id || quantity < 1) return;
     const snapshot = toCartProduct(product);
+    freshIds.current.add(snapshot.id);
 
     if (snapshot.inStock === false) {
       setAddedSnapshot({
@@ -309,6 +376,32 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     setCouponError(null);
     setCouponCode(code);
   }, []);
+
+  const [priceNotice, setPriceNotice] = useState<PriceNotice | null>(null);
+  const dismissPriceNotice = useCallback(() => setPriceNotice(null), []);
+  const applyServerPrices = useCallback(
+    (prices: Record<number, { price: number; oldPrice?: number }>, previousTotal: number) => {
+      setProducts((current) => {
+        const next = { ...current };
+        for (const [rawId, fresh] of Object.entries(prices)) {
+          const id = Number(rawId);
+          const prev = next[id];
+          const price = Number(fresh?.price);
+          if (!prev || !Number.isFinite(price) || price <= 0) continue;
+          const oldPrice = Number(fresh.oldPrice);
+          next[id] = {
+            ...prev,
+            price,
+            oldPrice: Number.isFinite(oldPrice) && oldPrice > price ? oldPrice : undefined,
+          };
+          freshIds.current.add(id);
+        }
+        return next;
+      });
+      setPriceNotice({ previousTotal });
+    },
+    [],
+  );
 
   const removeCoupon = useCallback(() => {
     setCouponCode(null);
@@ -406,8 +499,14 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       closeAddedModal,
       applyCoupon,
       removeCoupon,
+      priceNotice,
+      applyServerPrices,
+      dismissPriceNotice,
     };
   }, [
+    priceNotice,
+    applyServerPrices,
+    dismissPriceNotice,
     items,
     products,
     couponCode,

@@ -3,6 +3,7 @@ import { formatPrice } from '@/data/homepage';
 import { useCart } from '@/context/CartContext';
 import { CHECKOUT_FORM_ID } from '@/components/checkout/CheckoutForm';
 import { ProductImage } from '@/components/product/ProductImage';
+import { PriceChangeNotice } from '@/components/checkout/PriceChangeNotice';
 import { PaymentCardIcons } from '@/components/payment/PaymentCardIcons';
 import { BankSecurityBadges } from '@/components/payment/BankSecurityBadges';
 import { CartCouponDiscountRow, CouponCodeField } from '@/components/checkout/CouponCodeField';
@@ -109,6 +110,8 @@ export const CheckoutSummary = ({
           Uštedeli ste <strong>{formatPrice(totalSaved)}</strong> na ovoj porudžbini
         </p>
       )}
+
+      <PriceChangeNotice className="mt-4 hidden lg:flex" />
 
       <button
         type="submit"

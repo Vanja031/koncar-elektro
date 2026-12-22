@@ -193,6 +193,14 @@ export async function getStoreProductBySlug(slug: string): Promise<WcStoreProduc
   return matches.find((product) => productSlugsEqual(product.slug, slug)) ?? null;
 }
 
+/** Current catalog data for specific products (cart price refresh). Max 100 ids. */
+export async function getStoreProductsByIds(ids: number[]): Promise<WcStoreProduct[]> {
+  if (!ids.length) return [];
+  return fetchJson<WcStoreProduct[]>(wcStoreApiBase, '/products', {
+    searchParams: { include: ids.slice(0, 100).join(','), per_page: Math.min(100, ids.length) },
+  });
+}
+
 export async function getStoreProductById(id: number): Promise<WcStoreProduct> {
   return fetchJson<WcStoreProduct>(wcStoreApiBase, `/products/${id}`);
 }
