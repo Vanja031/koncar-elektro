@@ -131,7 +131,7 @@ const ProductPage = ({ initialProduct, initialRelated }: Props) => {
         <div className="hidden lg:grid product-hero-grid-desktop">
           <ProductGallery images={product.gallery} name={product.name} discount={discount} />
           <div className="product-hero-item-info">
-            <ProductInfoHeader product={product} />
+            <ProductInfoHeader product={product} duplicate />
             <ProductInfoDetails product={product} onReviewsClick={scrollToReviews} />
           </div>
           <div className={cartBump ? 'product-purchase-bump' : ''}>

@@ -38,11 +38,7 @@ function resolveBrand(slug: string) {
 export function generateMetadata({ params }: Props): Metadata {
   const brand = resolveBrand(params.slug);
   const name = titleCaseLabel(brand.label);
-  const pageNum = Number(params.page);  const pathname =
-    pageNum > 1
-      ? `/proizvodjac/${params.slug}/page/${pageNum}/`
-      : `/proizvodjac/${params.slug}/`;
-  return metadataForManufacturer(pathname, name);
+  return metadataForManufacturer(`/proizvodjac/${params.slug}/`, name, Number(params.page) || 1);
 }
 
 export default async function ProizvodjacPaginatedRoute({ params }: Props) {

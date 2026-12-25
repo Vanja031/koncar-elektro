@@ -68,6 +68,12 @@ export function getProizvodjacUrl(brandSlug: string): string {
   return `/proizvodjac/${brandSlug}`;
 }
 
+/** `/a/b` + page 3 → `/a/b/page/3/`; page 1 is the listing itself. */
+export function paginatedPath(basePath: string, page: number): string {
+  const base = basePath.replace(/\/+$/, '');
+  return page > 1 ? `${base}/page/${page}/` : `${base}/`;
+}
+
 /** Svi proizvodi jednog brenda — kanonski `/proizvodjac/{slug}`. */
 export function getBrandProductsUrl(brandSlug: string): string {
   return getProizvodjacUrl(brandSlug);

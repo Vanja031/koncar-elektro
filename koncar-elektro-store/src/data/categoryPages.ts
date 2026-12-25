@@ -100,7 +100,7 @@ export const alatiSubcategories: SubcategoryItem[] = [
 export const categoryPages: Record<string, CategoryPageData> = {
   alati: {
     slug: 'alati',
-    title: 'ALATI',
+    title: 'Alati',
     subtitle:
       'Profesionalni alati i oprema za radionicu, gradilište i dom. Provereni brendovi, garancija i brza dostava širom Srbije.',
     description:
@@ -120,27 +120,27 @@ export const categoryPages: Record<string, CategoryPageData> = {
     ],
     faq: [
       { question: 'Kako da izaberem pravi alat?', answer: 'Naš tim vam pomaže pri izboru prema nameni i budžetu.' },
-      { question: 'Da li nudite servis alata?', answer: 'Da, ovlašćeni servis za sve brendove iz ponude.' },
+      { question: 'Da li nudite servis alata?', answer: 'Da. Ovlašćeni smo servis za Makita, Husqvarna i Garden Master, a van garantnog roka servisiramo i ostale brendove.' },
       { question: 'Koliko traje isporuka alata?', answer: 'Isporuka je u roku od 1–2 radna dana.' },
     ],
   },
   elektromaterijal: programPage(
     'elektromaterijal',
-    'ELEKTROMATERIJAL',
+    'Elektromaterijal',
     'Elektromaterijal za instalacije: kablovi, prekidači, osigurači i razvodna oprema. Sve za stručni i kućni rad.',
     'Kompletna ponuda elektromaterijala za profesionalne i kućne instalacije — kablovi, osigurači, prekidači, razvodne table i prateća oprema.',
     imgElektromaterijal,
   ),
   rasveta: programPage(
     'rasveta',
-    'RASVETA',
+    'Rasveta',
     'LED i klasična rasveta za enterijer, eksterijer i industriju. Sijalice, paneli, reflektori i trake.',
     'LED sijalice, paneli, reflektori, lusteri i industrijska rasveta — sve na jednom mestu uz stručnu podršku.',
     imgRasveta,
   ),
   solarne: programPage(
     'solarne',
-    'SOLARNE ELEKTRANE',
+    'Solarne elektrane',
     'Oprema za solarne elektrane — paneli, inverteri i kompleti. Ušteda energije za domaćinstva i objekte.',
     'Solarni paneli, inverteri, baterije i kompleti za domaćinstva i privredu — ušteda energije i novca.',
     imgSolarne,

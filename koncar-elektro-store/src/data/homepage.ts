@@ -140,5 +140,29 @@ export const footerInfoLinks = [
   'Politika kolačića',
 ];
 
+/** Footer category links: main categories plus the most searched subcategories (SEO T-05). */
+export const footerCategoryLinks: { label: string; path: string }[] = [
+  { label: 'Agregati za struju', path: 'agregati' },
+  { label: 'Dizel agregati', path: 'agregati/dizel-agregati' },
+  { label: 'Inverterski agregati', path: 'agregati/inverterski-agregati' },
+  { label: 'Benzinski agregati', path: 'agregati/benzinski-agregati' },
+  { label: 'Aparati za varenje', path: 'aparati-za-varenje' },
+  { label: 'Inverterski aparati za varenje', path: 'aparati-za-varenje/inverterski-aparati' },
+  { label: 'MIG/MAG aparati za varenje', path: 'aparati-za-varenje/mig-mag-aparati' },
+  { label: 'TIG aparati za varenje', path: 'aparati-za-varenje/tig-aparati' },
+  { label: 'Akumulatorski alat', path: 'akumulatorski-alat' },
+  { label: 'Aku bušilice i odvijači', path: 'akumulatorski-alat/akumulatorske-busilice-odvijaci' },
+  { label: 'Električni alat', path: 'elektricni-alat' },
+  { label: 'Ručni alat i pribor', path: 'rucni-alat-i-pribor' },
+  { label: 'Kosačice i trimeri', path: 'kosacice-i-trimeri-dobra' },
+  { label: 'Poljoprivredni alati i oprema', path: 'poljoprivredni-alati-i-oprema' },
+  { label: 'Drobilice za grane', path: 'poljoprivredni-alati-i-oprema/motorna-drobilica-za-grane' },
+  { label: 'Cepači za drva', path: 'elektricni-alat/cepac-za-drva' },
+  { label: 'HTZ oprema', path: 'htz-oprema' },
+  { label: 'Elektromaterijal', path: 'elektromaterijal-i-oprema' },
+  { label: 'Rasveta', path: 'rasveta' },
+  { label: 'Solarne elektrane', path: 'solarna-elektrana' },
+];
+
 export const googleReviewsUrl =
   'https://www.google.com/search?q=koncar+elektro&oq=koncar+elektro&gs_lcrp=EgZjaHJvbWUyBggAEEUYOTINCAEQLhivARjHARiABDIHCAIQABiABDIHCAMQABiABDIICAQQABgWGB4yBggFEEUYPDIGCAYQRRg8MgYIBxBFGDzSAQgxNTU2ajBqN6gCALACAA&sourceid=chrome&ie=UTF-8#lrd=0x475583737055cdff:0xa172113ad40886fe,1,,,,';

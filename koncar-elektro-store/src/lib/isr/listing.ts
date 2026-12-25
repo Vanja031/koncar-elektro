@@ -26,12 +26,12 @@ export function resolveListingWcSlug(
   return resolveListingCategorySlug(parentSlug, listingSlug);
 }
 
-export async function fetchListingForRoute(params: ListingRouteParams) {
+export async function fetchListingForRoute(params: ListingRouteParams, page = 1) {
   const wcSlug = resolveListingWcSlug(
     params.categorySlug,
     params.parentSlug,
     params.listingSlug,
   );
   if (!wcSlug) return undefined;
-  return fetchListingPageData(wcSlug);
+  return fetchListingPageData(wcSlug, page);
 }

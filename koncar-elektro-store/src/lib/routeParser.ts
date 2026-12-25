@@ -7,6 +7,22 @@ export type ListingRouteParams = {
   listingSlug?: string;
 };
 
+/**
+ * Split `a/b/page/3` into the category path and the page number.
+ * `paged` tells `/page/1/` (redirected to the listing) from a plain URL.
+ */
+export function splitPagedSegments(segments: string[]): {
+  segments: string[];
+  page: number;
+  paged: boolean;
+} {
+  const last = segments[segments.length - 1];
+  if (segments.length >= 3 && segments[segments.length - 2] === 'page' && /^\d+$/.test(last)) {
+    return { segments: segments.slice(0, -2), page: Number(last), paged: true };
+  }
+  return { segments, page: 1, paged: false };
+}
+
 /** Single-segment `/product-category/:slug` that renders a program hub (CategoryPage). */
 export const isProgramCategoryHub = (segments: string[]): boolean =>
   segments.length === 1 && PROGRAM_WC_SLUGS.has(segments[0]);

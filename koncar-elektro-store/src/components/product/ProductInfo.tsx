@@ -9,10 +9,23 @@ type Props = {
 };
 
 /** Brend/logo + naslov — na mobilnom ide odmah posle slike, pre cene i dugmeta za korpu. */
-export const ProductInfoHeader = ({ product }: { product: ProductDetail }) => (
+export const ProductInfoHeader = ({
+  product,
+  duplicate = false,
+}: {
+  product: ProductDetail;
+  /** Desktop copy of the header: same look, but the page keeps a single <h1> (SEO T-08). */
+  duplicate?: boolean;
+}) => (
   <div className="product-info">
     <ManufacturerRow brand={product.brand} className="product-info-brand" size="md" />
-    <h1 className="product-info-title">{product.name}</h1>
+    {duplicate ? (
+      <div className="product-info-title" role="heading" aria-level={1}>
+        {product.name}
+      </div>
+    ) : (
+      <h1 className="product-info-title">{product.name}</h1>
+    )}
   </div>
 );
 

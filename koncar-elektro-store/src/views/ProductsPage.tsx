@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ShopLayout } from '@/components/layout/ShopLayout';
 import { ListingHero } from '@/components/catalog/ListingHero';
 import { CatalogProductCard } from '@/components/catalog/CatalogProductCard';
@@ -12,6 +11,7 @@ import { SubcategoryChips } from '@/components/catalog/SubcategoryChips';
 import { ListingToolbar, type ListingPerPage } from '@/components/catalog/ListingToolbar';
 import { CatalogInfoSections } from '@/components/catalog/CatalogInfoSections';
 import { ParentHubBestSellers } from '@/components/catalog/ParentHubBestSellers';
+import { CatalogPagination } from '@/components/catalog/CatalogPagination';
 import { CatalogStateMessage } from '@/components/catalog/CatalogStateMessage';
 import { getCategoryHubHeroDescription } from '@/data/categoryPages';
 import { getParentListing, getProductListing, getProgramListing } from '@/data/catalogListing';
@@ -22,6 +22,7 @@ import { useNavigationMenu } from '@/hooks/api/useNavigationMenu';
 import {
   isLeafProgramListingRoute,
   isParentListingRoute,
+  paginatedPath,
   resolveMegaMenuSubcategoryUrl,
 } from '@/lib/catalogUrls';
 import { resolveCategoryHeroDescription } from '@/lib/categoryHeroDescription';
@@ -30,6 +31,7 @@ import {
   findWcParentByInternalSlug,
   getLiveParentSubcategoryChips,
 } from '@/lib/navigation/buildNavigationMenu';
+import { categoryDisplayName } from '@/lib/categoryNames';
 import { slugify } from '@/lib/slugify';
 import type { ListingSort } from '@/lib/listingSort';
 import {
@@ -55,6 +57,12 @@ type Props = {
   parentSlug?: string;
   listingSlug?: string;
   initialListing?: LiveProductsResult;
+  /** Page from `/page/n/`; `initialListing` holds that page's products. */
+  initialPage?: number;
+  /** Path of page 1, used to build the paginated links. */
+  listingPath?: string;
+  /** Server-rendered category text, shown under the products. */
+  guide?: ReactNode;
 };
 
 const ProductsPage = ({
@@ -62,9 +70,12 @@ const ProductsPage = ({
   parentSlug = 'elektricni-alat',
   listingSlug,
   initialListing,
+  initialPage = 1,
+  listingPath,
+  guide,
 }: Props) => {
   const [view, setView] = useState<'grid' | 'list'>('grid');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [perPage, setPerPage] = useState<ListingPerPage>(24);
   const [sort, setSort] = useState<ListingSort>('bestsellers');
   const [filters, setFilters] = useState<ListingFilters>(emptyListingFilters());
@@ -190,17 +201,16 @@ const ProductsPage = ({
   const parentWcSlug = resolvedParentWc;
 
   useEffect(() => {
-    setPage(1);
+    setPage(initialPage);
     setPerPage(24);
     setSort('bestsellers');
     setFilters(emptyListingFilters());
-  }, [wcCategorySlug]);
+  }, [wcCategorySlug, initialPage]);
 
-  const isDefaultListingQuery =
-    page === 1 &&
-    perPage === 24 &&
-    sort === 'bestsellers' &&
-    countActiveFilters(filters) === 0;
+  /** Only the unfiltered listing in the default order has its own paginated URLs. */
+  const isPlainListing =
+    perPage === 24 && sort === 'bestsellers' && countActiveFilters(filters) === 0;
+  const isDefaultListingQuery = isPlainListing && page === initialPage;
 
   const liveProducts = useLiveProductsByCategory(
     useLiveApi ? wcCategorySlug : undefined,
@@ -383,6 +393,7 @@ const ProductsPage = ({
             <CatalogStateMessage variant="unavailable" />
           </div>
         )}
+        {guide}
       </ShopLayout>
     );
   }
@@ -411,16 +422,7 @@ const ProductsPage = ({
     sort === 'bestsellers' ? markTopBestsellers(rawProducts) : rawProducts;
   const totalCount = liveProducts.data?.total ?? initialListing?.total ?? 0;
   const totalPages = liveProducts.data?.totalPages ?? initialListing?.totalPages ?? 0;
-  const currentPage = page;
   const chips = highlightChips;
-
-  const pageNumbers = (() => {
-    if (totalPages <= 7) {
-      return Array.from({ length: totalPages }, (_, i) => i + 1);
-    }
-    const pages = new Set([1, totalPages, currentPage, currentPage - 1, currentPage + 1]);
-    return [...pages].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
-  })();
 
   const hasInitialListing = Boolean(initialListing && isDefaultListingQuery);
 
@@ -446,67 +448,43 @@ const ProductsPage = ({
             <CatalogProductCard key={product.id} product={product} view={view} />
           ))}
         </div>
-        {totalPages > 1 && (
-          <nav className="flex items-center justify-center gap-2 mt-10 flex-wrap" aria-label="Paginacija">
-            <button
-              type="button"
-              disabled={currentPage <= 1 || liveProducts.isFetching}
-              onClick={() => goToPage(Math.max(1, currentPage - 1))}
-              className="w-9 h-9 border border-border rounded flex items-center justify-center hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none"
-              aria-label="Prethodna strana"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            {pageNumbers.map((pageNum, index) => {
-              const prev = pageNumbers[index - 1];
-              const showEllipsis = prev != null && pageNum - prev > 1;
-              return (
-                <span key={pageNum} className="flex items-center gap-2">
-                  {showEllipsis && <span className="px-1 text-muted-foreground">…</span>}
-                  <button
-                    type="button"
-                    disabled={liveProducts.isFetching}
-                    onClick={() => goToPage(pageNum)}
-                    className={`w-9 h-9 border rounded text-sm font-medium ${
-                      pageNum === currentPage
-                        ? 'bg-primary text-white border-primary'
-                        : 'border-border hover:bg-secondary'
-                    }`}
-                    aria-current={pageNum === currentPage ? 'page' : undefined}
-                  >
-                    {pageNum}
-                  </button>
-                </span>
-              );
-            })}
-            <button
-              type="button"
-              disabled={currentPage >= totalPages || liveProducts.isFetching}
-              onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
-              className="w-9 h-9 border border-border rounded flex items-center justify-center hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none"
-              aria-label="Sledeća strana"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </nav>
-        )}
+        <CatalogPagination
+          page={page}
+          totalPages={totalPages}
+          isFetching={liveProducts.isFetching}
+          onPageChange={goToPage}
+          hrefFor={
+            isPlainListing && listingPath ? (n) => paginatedPath(listingPath, n) : undefined
+          }
+        />
       </>
     );
   };
+
+  const listingTitle = wcCategorySlug
+    ? categoryDisplayName(
+        wcCategorySlug,
+        allCategories?.find((c) => c.slug === wcCategorySlug)?.name ?? listingData.title,
+      )
+    : listingData.title;
+  const listingBreadcrumbs = [
+    ...listingData.breadcrumbs.slice(0, -1),
+    { label: listingTitle },
+  ];
 
   const leafHeroDescription = resolveCategoryHeroDescription({
     categories: allCategories,
     slugCandidates: [wcCategorySlug, listingSlug].filter(Boolean) as string[],
     fallback:
       listingData.description ||
-      `Ponuda proizvoda iz kategorije ${listingData.title.toLowerCase()}.`,
+      `Ponuda proizvoda iz kategorije ${listingTitle}.`,
   });
 
   return (
     <ShopLayout>
       <ListingHero
-        breadcrumbs={listingData.breadcrumbs}
-        title={listingData.title}
+        breadcrumbs={listingBreadcrumbs}
+        title={listingTitle}
         description={leafHeroDescription}
       />
 
@@ -563,11 +541,12 @@ const ProductsPage = ({
         </div>
       </section>
 
+      {guide}
+
       <CatalogInfoSections
         variant="category"
         whyBuy={listingData.whyBuy}
         faq={listingData.faq}
-        whyTitle="Zašto kupiti bušilicu kod nas?"
       />
     </ShopLayout>
   );

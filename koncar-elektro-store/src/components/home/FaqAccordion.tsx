@@ -51,15 +51,15 @@ export const FaqAccordion = ({ variant = 'dark' }: Props) => {
                 {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               </span>
             </button>
-            {isOpen && (
-              <p
-                className={`text-xs leading-relaxed pb-3 pr-10 ${
-                  isLight ? 'text-muted-foreground' : 'text-white/65'
-                }`}
-              >
-                {item.answer}
-              </p>
-            )}
+            {/* Always in the HTML (SEO), only hidden while closed. */}
+            <p
+              hidden={!isOpen}
+              className={`text-xs leading-relaxed pb-3 pr-10 ${
+                isLight ? 'text-muted-foreground' : 'text-white/65'
+              }`}
+            >
+              {item.answer}
+            </p>
           </li>
         );
       })}

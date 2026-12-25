@@ -4,10 +4,10 @@ import {
   Drill, Plug, Lightbulb, Sun,
 } from 'lucide-react';
 import {
-  categoryHighlights, valueProps, footerServiceLinks, footerInfoLinks,
+  categoryHighlights, valueProps, footerServiceLinks, footerInfoLinks, footerCategoryLinks,
 } from '@/data/homepage';
 import { brand, companyInfo, contactChannels, footerLinkRoutes } from '@/data/staticPages';
-import { getTopCategoryUrl } from '@/lib/catalogUrls';
+import { getTopCategoryUrl, getWcCategoryListingUrl } from '@/lib/catalogUrls';
 import { PaymentCardIcons } from '@/components/payment/PaymentCardIcons';
 import { BankSecurityBadges } from '@/components/payment/BankSecurityBadges';
 import { BrandLogo } from '@/components/brand/BrandLogo';
@@ -216,6 +216,22 @@ export const SiteFooter = () => (
           <SocialLinks variant="footer" className="mt-5" />
         </div>
       </div>
+
+      <nav className="mt-10 pt-8 border-t border-white/10" aria-label="Kategorije">
+        <h4 className="title-accent-line font-display font-bold uppercase text-sm mb-4 tracking-wide">Kategorije</h4>
+        <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-x-6">
+          {footerCategoryLinks.map((c) => (
+            <li key={c.path}>
+              <Link
+                to={getWcCategoryListingUrl(c.path)}
+                className="block py-2 text-sm leading-snug text-white/80 hover:text-accent transition-colors"
+              >
+                {c.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
 
     <div className="border-t border-white/10 bg-[#0c1a33]">

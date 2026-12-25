@@ -11,6 +11,11 @@ const Index = () => (
     <SiteHeader />
     <main>
       <HeroSection />
+      <section className="container pt-4 lg:pt-2">
+        <h1 className="font-display font-bold text-primary text-xl md:text-2xl leading-tight">
+          Prodaja alata, mašina i elektromaterijala
+        </h1>
+      </section>
       <ProductSections />
       <AboutSection />
     </main>

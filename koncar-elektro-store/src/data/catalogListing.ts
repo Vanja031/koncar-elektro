@@ -88,7 +88,7 @@ export const busiliceListing: ProductListingData = {
   slug: 'busilice-i-odvijaci',
   parentSlug: 'elektricni-alat',
   categorySlug: 'alati',
-  title: 'BUŠILICE I ODVIJAČI',
+  title: 'Bušilice i odvijači',
   description:
     'Aku i električne bušilice, odvijači i udarni alati za profesionalnu upotrebu i kućne majstore. U ponudi INGCO, Makita, Metabo, Bosch i drugi vodeći brendovi.',
   breadcrumbs: [
@@ -167,6 +167,32 @@ export const busiliceListing: ProductListingData = {
 
 const defaultProducts = (): CatalogProduct[] => catalogProducts;
 
+/** Texts that hold for every category; facts match the FAQ page (staticPages.ts). */
+const genericWhyBuy = [
+  'Provereni brendovi i širok izbor',
+  'Fabrička garancija na sve proizvode',
+  'Brza isporuka širom Srbije',
+  'Stručna pomoć pri izboru',
+];
+
+const genericFaq: ProductListingData['faq'] = [
+  {
+    question: 'Koliko traje isporuka?',
+    answer:
+      'Isporuka artikala sa stanja traje 1–2 radna dana od potvrde porudžbine, a do manjih mesta najviše 3 radna dana.',
+  },
+  {
+    question: 'Kolika je garancija?',
+    answer:
+      'Svi proizvodi imaju fabričku garanciju, uz fiskalni račun i garancijski list. Rok zavisi od proizvođača i najčešće je 12 do 24 meseca.',
+  },
+  {
+    question: 'Kako mogu da platim?',
+    answer:
+      'Platnom karticom, pouzećem pri preuzimanju pošiljke ili gotovinom u prodavnici u Leskovcu. Pravna lica plaćaju i virmanom po fakturi.',
+  },
+];
+
 const buildListing = (
   categorySlug: string,
   parentSlug: string,
@@ -178,7 +204,11 @@ const buildListing = (
   slug,
   parentSlug,
   categorySlug,
-  title: title.toUpperCase(),
+  title,
+  // Empty on purpose: ProductsPage builds the fallback from the real category name.
+  description: '',
+  whyBuy: genericWhyBuy,
+  faq: genericFaq,
   breadcrumbs: [
     { label: 'Početna', href: '/' },
     { label: 'Alati', href: getTopCategoryUrl('alati') },
@@ -187,6 +217,11 @@ const buildListing = (
   ],
   products: defaultProducts(),
 });
+
+/** H1 of a hub when it should match the main search phrase, not the menu label. */
+const hubTitles: Record<string, string> = {
+  agregati: 'Agregati za struju',
+};
 
 export const getParentListing = (
   categorySlug: string,
@@ -227,7 +262,7 @@ export const getParentListing = (
   return {
     parentSlug,
     categorySlug,
-    title: title.toUpperCase(),
+    title: hubTitles[parentSlug] ?? title,
     sectionTitle: getCategoryHubSectionTitle(parentSlug, title),
     description,
     breadcrumbs: [
@@ -254,8 +289,10 @@ export const getProgramListing = (
     slug: listingSlug,
     parentSlug: programSlug,
     categorySlug: programSlug,
-    title: title.toUpperCase(),
+    title,
     description: `Ponuda proizvoda iz kategorije ${title.toLowerCase()}.`,
+    whyBuy: genericWhyBuy,
+    faq: genericFaq,
     breadcrumbs: [
       { label: 'Početna', href: '/' },
       { label: program.label, href: getTopCategoryUrl(programSlug) },
@@ -307,7 +344,7 @@ export const getParentHubBestSellers = (parentSlug: string): CatalogProduct[] =>
 };
 
 export const saleListing = {
-  title: 'AKCIJA',
+  title: 'Akcija',
   description:
     'Proizvodi sa najvećim popustima u ponudi — sortirano po uštedi. Ograničene količine, iskoristite akcijske cene dok traju.',
   breadcrumbs: [

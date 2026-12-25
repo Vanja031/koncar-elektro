@@ -98,6 +98,52 @@ export const getStoreCategoriesServer = cache(async (): Promise<WcStoreCategory[
   return categories.map(decodeWcCategory);
 });
 
+/** Hourly is enough for the price in a page title. */
+const REVALIDATE_TITLE_PRICE = 3600;
+
+/** Nth cheapest in-stock product of a category (1 = cheapest); price in RSD. */
+async function inStockPriceAt(categorySlug: string, position: number) {
+  const { data, total } = await fetchJsonPaginated<WcStoreProduct>(
+    serverWcStoreApiBase,
+    '/products',
+    {
+      searchParams: {
+        category: categorySlug,
+        orderby: 'price',
+        order: 'asc',
+        per_page: 1,
+        page: position,
+        // Products "on request" are stored with price 0.
+        min_price: 100,
+        'stock_status[]': 'instock',
+      },
+      next: { revalidate: REVALIDATE_TITLE_PRICE },
+    },
+  );
+  const prices = data[0]?.prices;
+  const price = prices ? Number(prices.price) / 10 ** (prices.currency_minor_unit ?? 0) : 0;
+  return { price, total };
+}
+
+/**
+ * "od X din" for a category title. Undefined when the cheapest item is far below
+ * the median: it is then an accessory (a chain in "Motorne testere"), and the
+ * price would mislead. `trusted` skips that check for hand-checked categories.
+ */
+export const getCategoryMinPriceServer = cache(
+  async (categorySlug: string, trusted = false): Promise<number | undefined> => {
+    try {
+      const { price: lowest, total } = await inStockPriceAt(categorySlug, 1);
+      if (!(lowest > 0)) return undefined;
+      if (trusted || total < 3) return lowest;
+      const { price: median } = await inStockPriceAt(categorySlug, Math.ceil(total / 2));
+      return lowest >= median * 0.15 ? lowest : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+);
+
 export async function getStoreCategoryBySlugServer(
   slug: string,
 ): Promise<WcStoreCategory | null> {

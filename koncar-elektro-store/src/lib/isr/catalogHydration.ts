@@ -3,6 +3,7 @@ import { mapStoreProductToCatalog } from '@/lib/api/mappers/product';
 import {
   liveBestSellersQueryKey,
   liveProductsQueryKey,
+  liveSaleProductsQueryKey,
   liveSearchProductsQueryKey,
   navigationCategoriesQueryKey,
 } from '@/lib/api/queryKeys';
@@ -36,6 +37,7 @@ import { listingSortToStoreQuery } from '@/lib/listingSort';
 /** Same page size / sort the client hooks use, so the keys match. */
 const HUB_BEST_SELLERS_PER_PAGE = 8;
 const LISTING_PER_PAGE = 24;
+const HOME_CAROUSEL_SIZE = 12;
 
 async function attempt<T>(load: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -70,22 +72,52 @@ export async function prefetchParentBestSellers(queryClient: QueryClient, wcSlug
  * Hub best sellers (`useLiveBestSellers`, 8 items): /proizvodi/ without a
  * category, program hubs (elektromaterijal, rasveta, solarne) with one.
  */
-export async function prefetchHubBestSellers(queryClient: QueryClient, wcSlug?: string) {
+export async function prefetchHubBestSellers(
+  queryClient: QueryClient,
+  wcSlug?: string,
+  perPage = HUB_BEST_SELLERS_PER_PAGE,
+) {
   const result = await attempt(() =>
     getStoreProductsPaginatedServer({
       category: wcSlug,
       page: 1,
-      per_page: HUB_BEST_SELLERS_PER_PAGE,
+      per_page: perPage,
       orderby: 'popularity',
     }),
   );
   if (result) {
-    queryClient.setQueryData(liveBestSellersQueryKey(1, HUB_BEST_SELLERS_PER_PAGE, wcSlug), {
+    queryClient.setQueryData(liveBestSellersQueryKey(1, perPage, wcSlug), {
       products: result.data.map(mapStoreProductToCatalog),
       total: result.total,
       totalPages: result.totalPages,
       page: 1,
     });
+  }
+}
+
+/** Home page carousels: sale products and best sellers, 12 each (`ProductSections`). */
+export async function prefetchHomeProducts(queryClient: QueryClient) {
+  const [sale] = await Promise.all([
+    attempt(() =>
+      getStoreProductsPaginatedServer({
+        on_sale: true,
+        page: 1,
+        per_page: HOME_CAROUSEL_SIZE,
+        ...listingSortToStoreQuery('bestsellers'),
+      }),
+    ),
+    prefetchHubBestSellers(queryClient, undefined, HOME_CAROUSEL_SIZE),
+  ]);
+  if (sale) {
+    queryClient.setQueryData(
+      liveSaleProductsQueryKey(1, HOME_CAROUSEL_SIZE, 'bestsellers', {}),
+      {
+        products: sale.data.map(mapStoreProductToCatalog),
+        total: sale.total,
+        totalPages: sale.totalPages,
+        page: 1,
+      },
+    );
   }
 }
 

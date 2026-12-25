@@ -10,9 +10,6 @@ export const SITE_URL = (
 
 export const SITE_NAME = 'Končar Elektro';
 
-export const TITLE_SUFFIX =
-  'Končar Elektro -trgovina električnog, ručnog alata i pribora';
-
 export const DEFAULT_OG_IMAGE = '/koncar-og.jpg';
 
 /** Normalize pathname for baseline lookup — trailing slash, decoded. */

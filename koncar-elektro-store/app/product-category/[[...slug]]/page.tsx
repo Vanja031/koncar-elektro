@@ -1,10 +1,19 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { HydrationBoundary } from '@tanstack/react-query';
+import { CategoryGuide } from '@/components/catalog/CategoryGuide';
+import { CATEGORY_CONTENT } from '@/data/categoryContent';
 import { getParentListing } from '@/data/catalogListing';
-import { resolveCategoryPathServer, type CategoryPathResolution } from '@/lib/api/wc-store/server';
+import {
+  getCategoryMinPriceServer,
+  getStoreCategoriesServer,
+  resolveCategoryPathServer,
+  type CategoryPathResolution,
+} from '@/lib/api/wc-store/server';
+import { categoryDisplayName } from '@/lib/categoryNames';
 import { fetchListingForRoute } from '@/lib/isr/listing';
 import { REVALIDATE_CATEGORY } from '@/lib/isr/revalidate';
+import { CATEGORY_SEO } from '@/lib/seo/categorySeo';
 import { metadataForCategory, metadataForStaticPath } from '@/lib/seo/metadata';
 import { buildBreadcrumbJsonLd, jsonLdScriptProps } from '@/lib/seo/jsonld';
 import {
@@ -16,7 +25,7 @@ import {
 } from '@/lib/isr/catalogHydration';
 import { isParentListingRoute } from '@/lib/catalogUrls';
 import { findWcParentByInternalSlug } from '@/lib/navigation/buildNavigationMenu';
-import { isProgramCategoryHub, parseProductCategoryPath } from '@/lib/routeParser';
+import { isProgramCategoryHub, parseProductCategoryPath, splitPagedSegments } from '@/lib/routeParser';
 import { programToWcSlug, wcToProgramSlug } from '@/lib/wcSlugs';
 import ProductCategoryRoute from '@/views/ProductCategoryRoute';
 
@@ -49,7 +58,7 @@ function enforceCanonical(resolution: CategoryPathResolution | null) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const slugParts = params.slug ?? [];
+  const { segments: slugParts, page } = splitPagedSegments(params.slug ?? []);
   if (slugParts.length === 0) {
     return metadataForStaticPath('/proizvodi/');
   }
@@ -58,11 +67,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   enforceCanonical(resolution);
 
   const category = resolution?.status === 'ok' ? resolution.chain.at(-1) : undefined;
-  return metadataForCategory(
-    categoryPath(slugParts),
-    category?.name ?? slugParts[slugParts.length - 1],
-    category?.image?.src ?? undefined,
-  );
+  const slug = slugParts[slugParts.length - 1];
+  // Price only where it describes the category: in a parent the cheapest item is an accessory.
+  const isLeaf =
+    category && !(await getStoreCategoriesServer()).some((c) => c.parent === category.id);
+
+  return metadataForCategory({
+    pathname: categoryPath(slugParts),
+    slug,
+    name: category && categoryDisplayName(slug, category.name),
+    image: category?.image?.src ?? undefined,
+    minPrice:
+      isLeaf && page === 1
+        ? await getCategoryMinPriceServer(slug, CATEGORY_SEO[slug]?.showPrice === true)
+        : undefined,
+    page,
+  });
 }
 
 /**
@@ -102,19 +122,25 @@ function humanizeSlug(slug: string): string {
 }
 
 export default async function ProductCategoryPage({ params }: Props) {
-  const slugParts = params.slug ?? [];
+  const { segments: slugParts, page, paged } = splitPagedSegments(params.slug ?? []);
   const resolution = slugParts.length > 0 ? await resolvePath(slugParts) : null;
   enforceCanonical(resolution);
 
   const parsed = parseProductCategoryPath(slugParts);
-  const initialListing = parsed ? await fetchListingForRoute(parsed) : undefined;
+  if (paged && page < 2) permanentRedirect(categoryPath(slugParts));
+  const initialListing = parsed ? await fetchListingForRoute(parsed, page) : undefined;
+  // undefined = hub without its own listing (null = API error). Old WP archives had
+  // more pages; send those past the end to the category, as before.
+  if (paged && (initialListing === undefined || (initialListing && page > initialListing.totalPages))) {
+    permanentRedirect(categoryPath(slugParts));
+  }
 
   let breadcrumbJsonLd: ReturnType<typeof buildBreadcrumbJsonLd> | null = null;
   if (slugParts.length > 0) {
     // Real category names from the WC tree; humanized slugs only if the API was down.
     const names =
       resolution?.status === 'ok'
-        ? resolution.chain.map((c) => c.name)
+        ? resolution.chain.map((c) => categoryDisplayName(c.slug, c.name))
         : slugParts.map(humanizeSlug);
 
     const items = [
@@ -130,11 +156,17 @@ export default async function ProductCategoryPage({ params }: Props) {
 
   const catalogState = slugParts.length > 0 ? await prefetchCategoryPage(slugParts) : undefined;
 
+  // Page 1 only, so the paginated pages do not repeat the text.
+  const content = page === 1 ? CATEGORY_CONTENT[slugParts[slugParts.length - 1]] : undefined;
+
   return (
     <>
       {breadcrumbJsonLd && <script {...jsonLdScriptProps(breadcrumbJsonLd)} />}
       <HydrationBoundary state={catalogState}>
-        <ProductCategoryRoute initialListing={initialListing ?? undefined} />
+        <ProductCategoryRoute
+          initialListing={initialListing ?? undefined}
+          guide={content && <CategoryGuide {...content} />}
+        />
       </HydrationBoundary>
     </>
   );

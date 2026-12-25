@@ -1,15 +1,18 @@
-import { SITE_NAME, TITLE_SUFFIX } from '@/lib/seo/site';
+import { SITE_NAME } from '@/lib/seo/site';
+import { formatDin, TITLE_SUFFIX, withPageNumber, withSuffix } from '@/lib/seo/titles';
 
 export function productTitle(name: string): string {
-  return `${name} cena | Kupovina online - ${TITLE_SUFFIX}`;
+  return withSuffix(`${name} – cena`);
 }
 
 export function productDescription(name: string): string {
   return `Pogledajte ${name} po najboljoj ceni. Brza dostava i kupovina online. Garancija i podrška u Srbiji.`;
 }
 
-export function categoryTitle(name: string): string {
-  return `${name} - ${TITLE_SUFFIX}`;
+/** `minPrice` (RSD) adds "– cena od X din"; page 2+ gets the page number instead. */
+export function categoryTitle(name: string, minPrice?: number, page = 1): string {
+  if (page > 1) return withPageNumber(withSuffix(name), page);
+  return withSuffix(minPrice ? `${name} – cena od ${formatDin(minPrice)}` : name);
 }
 
 export function categoryDescription(name: string): string {
@@ -26,36 +29,36 @@ export const STATIC_FALLBACKS: Record<
       'Končar Elektro - Prodaja alata i mašina poznatih brendova: Makita, Bosch, Metabo, Hyundai, Varstroj, Hugong, Ingco, Villager, Scheppach i drugi. Brza dostava širom Srbije.',
   },
   '/kontakt/': {
-    title: `Kontakt - ${TITLE_SUFFIX}`,
+    title: `Kontakt${TITLE_SUFFIX}`,
     description:
       'Kontaktirajte Končar Elektro u Leskovcu — telefon, email i radno vreme. Pomoć pri izboru alata, porudžbini i servisu.',
   },
   '/o-nama/': {
-    title: `O nama - ${TITLE_SUFFIX}`,
+    title: `O nama${TITLE_SUFFIX}`,
     description:
       'Končar Elektro — vodeći distributer profesionalnog i hobi alata, elektromaterijala i rasvete u Leskovcu. Više od 30 godina iskustva.',
   },
   '/akcija/': {
-    title: `Akcija - ${TITLE_SUFFIX}`,
+    title: `Akcija${TITLE_SUFFIX}`,
     description:
       'Proizvodi na akciji i sniženja — alati, mašine i oprema poznatih brendova. Brza dostava širom Srbije. Končar Elektro.',
   },
   '/proizvodi/': {
-    title: `Proizvodi cena | Kupovina online - ${TITLE_SUFFIX}`,
+    title: `Svi proizvodi – alati, mašine i oprema${TITLE_SUFFIX}`,
     description:
-      'Pogledajte Proizvodi po najboljoj ceni. Brza dostava i kupovina online. Garancija i podrška u Srbiji.',
+      'Alati, mašine, elektromaterijal i oprema poznatih brendova na jednom mestu. Online kupovina, garancija i brza dostava širom Srbije.',
   },
   '/najprodavanije/': {
-    title: `Najprodavaniji proizvodi - ${TITLE_SUFFIX}`,
+    title: `Najprodavaniji proizvodi${TITLE_SUFFIX}`,
     description:
       'Najprodavaniji alati i mašine u ponudi Končar Elektro — provereni modeli, brza dostava i garancija.',
   },
   '/pretraga/': {
-    title: `Pretraga proizvoda - ${TITLE_SUFFIX}`,
+    title: `Pretraga proizvoda${TITLE_SUFFIX}`,
     description: `Pretražite celokupnu ponudu ${SITE_NAME} — alati, mašine, elektromaterijal i rasveta.`,
   },
   '/pitanja/': {
-    title: `Česta pitanja - ${TITLE_SUFFIX}`,
+    title: `Česta pitanja${TITLE_SUFFIX}`,
     description:
       'Odgovori na najčešća pitanja o kupovini, isporuci, plaćanju i servisu u Končar Elektro prodavnici.',
   },
@@ -76,61 +79,61 @@ export const STATIC_FALLBACKS: Record<
     description: `Kreirajte nalog na ${SITE_NAME}.`,
   },
   '/podaci-o-firmi/': {
-    title: `Podaci o firmi - ${TITLE_SUFFIX}`,
+    title: `Podaci o firmi${TITLE_SUFFIX}`,
     description:
       'Zvanični podaci o Končar Elektro — PIB, matični broj, adresa, telefon i tekući račun.',
   },
   '/kolacici-cookies/': {
-    title: `Kolačići (cookies) - ${TITLE_SUFFIX}`,
+    title: `Kolačići (cookies)${TITLE_SUFFIX}`,
     description:
       'Politika kolačića na sajtu Končar Elektro — neophodni i analitički kolačići, saglasnost i vaša prava.',
   },
   '/narucivanje/': {
-    title: `Naručivanje - ${TITLE_SUFFIX}`,
+    title: `Naručivanje${TITLE_SUFFIX}`,
     description:
       'Kako da naručite online ili telefonom u Končar Elektro — korpa, plaćanje i isporuka.',
   },
   '/uslovi-koriscenja/': {
-    title: `Uslovi korišćenja - ${TITLE_SUFFIX}`,
+    title: `Uslovi korišćenja${TITLE_SUFFIX}`,
     description:
       'Uslovi korišćenja i pravila kupovine u online prodavnici Končar Elektro.',
   },
   '/uslovi-kupovine/': {
-    title: `Uslovi kupovine - ${TITLE_SUFFIX}`,
+    title: `Uslovi kupovine${TITLE_SUFFIX}`,
     description:
       'Uslovi kupovine u online prodavnici Končar Elektro — garancija, reklamacije i privatnost.',
   },
   '/politika-privatnosti/': {
-    title: `Politika privatnosti - ${TITLE_SUFFIX}`,
+    title: `Politika privatnosti${TITLE_SUFFIX}`,
     description:
       'Politika privatnosti Končar Elektro — koje podatke prikupljamo i kako ih štitimo.',
   },
   '/nacin-placanja/': {
-    title: `Način plaćanja - ${TITLE_SUFFIX}`,
+    title: `Način plaćanja${TITLE_SUFFIX}`,
     description: 'Načini plaćanja u Končar Elektro — kartica, pouzeće i virman.',
   },
   '/nacini-isporuke/': {
-    title: `Načini isporuke - ${TITLE_SUFFIX}`,
+    title: `Načini isporuke${TITLE_SUFFIX}`,
     description: 'Dostava i načini isporuke Končar Elektro širom Srbije.',
   },
   '/reklamacije/': {
-    title: `Reklamacije - ${TITLE_SUFFIX}`,
+    title: `Reklamacije${TITLE_SUFFIX}`,
     description: 'Postupak reklamacije i garancije u Končar Elektro.',
   },
   '/pravo-na-odustajanje/': {
-    title: `Pravo na odustajanje - ${TITLE_SUFFIX}`,
+    title: `Pravo na odustajanje${TITLE_SUFFIX}`,
     description: 'Pravo na odustajanje od kupovine u roku od 14 dana — Končar Elektro.',
   },
   '/novosti/': {
-    title: `Novosti - ${TITLE_SUFFIX}`,
+    title: `Novosti${TITLE_SUFFIX}`,
     description: 'Vesti i obaveštenja iz Končar Elektro prodavnice.',
   },
   '/lista-zelja/': {
-    title: `Lista želja - ${TITLE_SUFFIX}`,
+    title: `Lista želja${TITLE_SUFFIX}`,
     description: `Sačuvani proizvodi na ${SITE_NAME} — lista želja u ovom pregledaču.`,
   },
   '/uporedite/': {
-    title: `Uporedite - ${TITLE_SUFFIX}`,
+    title: `Uporedite${TITLE_SUFFIX}`,
     description: `Uporedite proizvode po ceni i specifikacijama na ${SITE_NAME}.`,
   },
 };

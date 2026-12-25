@@ -1,20 +1,23 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Navigate, useParams } from '@/lib/router-compat';
 import CategoryPage from '@/views/CategoryPage';
 import ProductsPage from '@/views/ProductsPage';
 import { getTopCategoryUrl } from '@/lib/catalogUrls';
-import { isProgramCategoryHub, parseProductCategoryPath } from '@/lib/routeParser';
+import { isProgramCategoryHub, parseProductCategoryPath, splitPagedSegments } from '@/lib/routeParser';
 import { wcToProgramSlug } from '@/lib/wcSlugs';
 import type { LiveProductsResult } from '@/hooks/api/useLiveCatalog';
 
 type Props = {
   initialListing?: LiveProductsResult;
+  /** Server-rendered category text, shown under the products. */
+  guide?: ReactNode;
 };
 
-const ProductCategoryRoute = ({ initialListing }: Props) => {
+const ProductCategoryRoute = ({ initialListing, guide }: Props) => {
   const { '*': splat = '' } = useParams();
-  const segments = splat.split('/').filter(Boolean);
+  const { segments, page } = splitPagedSegments(splat.split('/').filter(Boolean));
 
   if (segments.length === 0) {
     return <Navigate to={getTopCategoryUrl('alati')} replace />;
@@ -34,10 +37,14 @@ const ProductCategoryRoute = ({ initialListing }: Props) => {
 
   return (
     <ProductsPage
+      key={`${segments.join('/')}:${page}`}
       categorySlug={parsed.categorySlug}
       parentSlug={parsed.parentSlug}
       listingSlug={parsed.listingSlug}
       initialListing={initialListing}
+      initialPage={page}
+      guide={guide}
+      listingPath={`/product-category/${segments.join('/')}`}
     />
   );
 };

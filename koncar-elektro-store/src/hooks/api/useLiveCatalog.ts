@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   liveBestSellersQueryKey,
+  liveSaleProductsQueryKey,
   liveProductsQueryKey,
   liveSearchProductsQueryKey,
 } from '@/lib/api/queryKeys';
@@ -152,7 +153,7 @@ export function useLiveSaleProducts(
   const hasFilters = countActiveFilters(filters) > 0;
 
   return useQuery({
-    queryKey: ['live-sale-products', page, perPage, sort, filters],
+    queryKey: liveSaleProductsQueryKey(page, perPage, sort, filters),
     queryFn: async () => {
       const result = await getStoreProductsPaginated({
         on_sale: true,

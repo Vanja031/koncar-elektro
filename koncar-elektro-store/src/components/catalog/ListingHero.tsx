@@ -24,7 +24,7 @@ export const ListingHero = ({ breadcrumbs, title, description }: Props) => (
     <div className="absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/80 to-primary/25" />
     <div className="container relative z-10 py-6 md:py-8">
       <Breadcrumbs items={breadcrumbs} variant="hero" />
-      <h1 className="title-accent-line font-display font-bold text-2xl sm:text-3xl md:text-4xl text-white uppercase tracking-wide mt-3 mb-0 max-w-3xl">
+      <h1 className="title-accent-line font-display font-bold text-2xl sm:text-3xl md:text-4xl text-white mt-3 mb-0 max-w-3xl">
         {title}
       </h1>
       {description ? (

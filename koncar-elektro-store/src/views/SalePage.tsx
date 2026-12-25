@@ -32,13 +32,27 @@ type Props = {
   initialListing?: LiveProductsResult;
 };
 
+type ViewProps = Props & {
+  searchParams?: URLSearchParams;
+  setSearchParams?: (next: URLSearchParams) => void;
+};
+
+const NO_PARAMS = new URLSearchParams();
+
 const saleCategoryOptions = getSaleCategoryFilterOptions().map((opt) => ({
   label: opt.label,
   slug: opt.wcSlug,
 }));
 
-const SalePage = ({ initialListing }: Props) => {
-  const [searchParams, setSearchParams] = useSearchParams();
+/**
+ * The page without `useSearchParams`, so it can also be the Suspense fallback:
+ * that is what lands in the static HTML (H1, products and links; SEO T-08).
+ */
+export const SalePageView = ({
+  initialListing,
+  searchParams = NO_PARAMS,
+  setSearchParams,
+}: ViewProps) => {
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState<ListingPerPage>(48);
@@ -87,7 +101,7 @@ const SalePage = ({ initialListing }: Props) => {
       if (nextFilters.categorySlug) next.set('kategorija', nextFilters.categorySlug);
       else next.delete('kategorija');
       next.delete('podkategorija');
-      setSearchParams(next);
+      setSearchParams?.(next);
     },
     [searchParams, setSearchParams],
   );
@@ -288,6 +302,17 @@ const SalePage = ({ initialListing }: Props) => {
         whyTitle="Zašto kupovati na akciji kod nas?"
       />
     </ShopLayout>
+  );
+};
+
+const SalePage = ({ initialListing }: Props) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <SalePageView
+      initialListing={initialListing}
+      searchParams={searchParams}
+      setSearchParams={setSearchParams}
+    />
   );
 };
 

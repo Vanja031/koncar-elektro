@@ -27,6 +27,13 @@ export const liveSearchProductsQueryKey = (
   filters: ListingFilters,
 ) => ['live-search-products', search, category, onSale, page, perPage, sort, filters] as const;
 
+export const liveSaleProductsQueryKey = (
+  page: number,
+  perPage: number,
+  sort: ListingSort,
+  filters: ListingFilters,
+) => ['live-sale-products', page, perPage, sort, filters] as const;
+
 export const liveBestSellersQueryKey = (
   page: number,
   perPage: number,
